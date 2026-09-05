@@ -50,6 +50,12 @@
         </button>
       </div>
       <div class="row">
+        <label>显示行号</label>
+        <button class="toggle" :class="{ on: s.lineNumbers }" type="button" @click="s.lineNumbers = !s.lineNumbers">
+          <span class="knob" />
+        </button>
+      </div>
+      <div class="row">
         <label>显示空白字符</label>
         <button class="toggle" :class="{ on: s.renderWhitespace }" type="button" @click="s.renderWhitespace = !s.renderWhitespace">
           <span class="knob" />

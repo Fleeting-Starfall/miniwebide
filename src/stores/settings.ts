@@ -7,6 +7,7 @@ export type EditorSettings = {
   tabSize: number;
   wordWrap: boolean;
   minimap: boolean;
+  lineNumbers: boolean;
   autoSave: boolean;
   renderWhitespace: boolean;
   fontFamily: string;
@@ -26,6 +27,7 @@ const DEFAULTS: EditorSettings = {
   tabSize: 2,
   wordWrap: false,
   minimap: true,
+  lineNumbers: true,
   autoSave: false,
   renderWhitespace: false,
   fontFamily: '"IBM Plex Mono", "Source Han Mono SC", ui-monospace, monospace',

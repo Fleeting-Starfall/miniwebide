@@ -34,6 +34,7 @@ function applySettings() {
     lineHeight: settings.lineHeight,
     tabSize: settings.tabSize,
     wordWrap: settings.wordWrap ? "on" : "off",
+    lineNumbers: settings.lineNumbers ? "on" : "off",
     minimap: { enabled: settings.minimap, scale: 1 },
     renderWhitespace: settings.renderWhitespace ? "all" : "none",
     fontFamily: settings.fontFamily,

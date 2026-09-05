@@ -9,6 +9,7 @@ import {
   saveAll,
   splitRight,
 } from "@/services/editorService";
+import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 // 编辑器动作命令：在聚焦编辑器上执行一个 Monaco 内置动作。
@@ -20,6 +21,18 @@ function editorCommand(id: string, title: string, action: string, key?: string) 
     key,
     run: () => {
       void runEditorAction(action);
+    },
+  });
+}
+
+// 切换一个编辑器显示设置（命令面板可检索，无需进设置页）。
+function toggleSettingCommand(id: string, title: string, key: string) {
+  registerCommand({
+    id,
+    title,
+    run: () => {
+      const settings = useSettingsStore().settings as unknown as Record<string, boolean>;
+      settings[key] = !settings[key];
     },
   });
 }
@@ -191,6 +204,27 @@ export function registerWorkbenchCommands() {
   editorCommand("editor.action.transformToUppercase", "转为大写", "editor.action.transformToUppercase");
   editorCommand("editor.action.transformToLowercase", "转为小写", "editor.action.transformToLowercase");
   editorCommand("editor.action.sortLinesAscending", "按行排序", "editor.action.sortLinesAscending");
+
+  // --- 代码导航 / 智能编辑（命令面板可检索；仅绑定非原生组合键）---
+  editorCommand("editor.action.goToDeclaration", "转到定义", "editor.action.goToDeclaration", "Mod+F12");
+  editorCommand("editor.action.peekDefinition", "查看定义（窥视）", "editor.action.peekDefinition");
+  editorCommand("editor.action.referenceSearch.trigger", "查找所有引用", "editor.action.referenceSearch.trigger", "Mod+Shift+F12");
+  editorCommand("editor.action.rename", "重命名符号", "editor.action.rename", "Mod+F2");
+  editorCommand("editor.action.quickFix", "快速修复", "editor.action.quickFix");
+  editorCommand("editor.action.quickOutline", "转到符号（大纲）", "editor.action.quickOutline");
+  editorCommand("editor.action.marker.next", "下一个问题", "editor.action.marker.next");
+  editorCommand("editor.action.marker.prev", "上一个问题", "editor.action.marker.prev");
+  editorCommand("editor.action.smartSelect.grow", "扩大选择", "editor.action.smartSelect.grow");
+  editorCommand("editor.action.smartSelect.shrink", "缩小选择", "editor.action.smartSelect.shrink");
+  editorCommand("editor.action.foldLevel1", "折叠一级", "editor.action.foldLevel1");
+
+  // --- 显示选项快速开关（命令面板可检索，无需进设置页）---
+  toggleSettingCommand("editor.toggle.lineNumbers", "切换行号显示", "lineNumbers");
+  toggleSettingCommand("editor.toggle.wordWrap", "切换自动换行", "wordWrap");
+  toggleSettingCommand("editor.toggle.minimap", "切换缩略图", "minimap");
+  toggleSettingCommand("editor.toggle.columnSelection", "切换列选择模式", "columnSelection");
+  toggleSettingCommand("editor.toggle.renderIndentGuides", "切换缩进参考线", "renderIndentGuides");
+  toggleSettingCommand("editor.toggle.smoothScrolling", "切换平滑滚动", "smoothScrolling");
 }
 
 export { execute };
