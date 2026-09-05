@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor";
 import { computed, reactive } from "vue";
 import { languageFromPath } from "@/fs/language";
 import { readFile, saveFile } from "@/services/fileService";
+import { useProblemsStore, type Problem } from "@/stores/problems";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -242,3 +243,40 @@ export function closeGroup(id?: string) {
 export function updateCursor(line: number, column: number) {
   useWorkbenchStore().cursorLabel = `Ln ${line}, Col ${column}`;
 }
+
+// 聚合所有打开文件的 Monaco 诊断（JSON / TS / 语言服务标记）到问题面板。
+const problemMap = new Map<string, Problem[]>();
+
+function severityOf(sev: number): Problem["severity"] {
+  if (sev >= monaco.MarkerSeverity.Error) return "error";
+  if (sev >= monaco.MarkerSeverity.Warning) return "warning";
+  return "info";
+}
+
+monaco.editor.onDidChangeMarkers((changedUris) => {
+  for (const uri of changedUris) {
+    const path = uri.path.replace(/^\/workspace\//, "");
+    const markers = monaco.editor.getModelMarkers({ resource: uri });
+    if (markers.length === 0) {
+      problemMap.delete(path);
+    } else {
+      const name = path.split("/").pop() ?? path;
+      problemMap.set(
+        path,
+        markers.map((m) => ({
+          path,
+          name,
+          line: m.startLineNumber,
+          col: m.startColumn,
+          severity: severityOf(m.severity),
+          message: m.message,
+        })),
+      );
+    }
+  }
+  const store = useProblemsStore();
+  const all: Problem[] = [];
+  for (const list of problemMap.values()) all.push(...list);
+  all.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.col - b.col);
+  store.problems = all;
+});
