@@ -18,7 +18,8 @@ html {
   background: var(--bg-app);
 }
 
-html[data-theme="day"] {
+html[data-theme="day"],
+html[data-theme="light"] {
   color-scheme: light;
 }
 
@@ -69,4 +70,33 @@ button:disabled {
 
 .app-scroll::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* 模态入场动画 */
+@keyframes lumen-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lumen-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.lumen-modal {
+  animation: lumen-modal-in 160ms var(--ease-slow);
+}
+
+.lumen-overlay {
+  animation: lumen-fade-in 120ms ease;
 }

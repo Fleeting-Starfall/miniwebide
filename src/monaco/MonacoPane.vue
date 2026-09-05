@@ -66,7 +66,7 @@ onMounted(() => {
   if (!host.value) return;
   editor = monaco.editor.create(host.value, {
     model: null,
-    theme: store.theme === "night" ? "lumen-night" : "lumen-day",
+    theme: store.resolvedTheme === "night" ? "lumen-night" : "lumen-day",
     automaticLayout: true,
     fontFamily: "IBM Plex Mono, ui-monospace, monospace",
     fontSize: 13,
@@ -129,7 +129,7 @@ watch(
 );
 
 watch(
-  () => store.theme,
+  () => store.resolvedTheme,
   (theme) => {
     monaco.editor.setTheme(theme === "night" ? "lumen-night" : "lumen-day");
   },

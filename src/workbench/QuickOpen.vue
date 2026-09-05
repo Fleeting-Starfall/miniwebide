@@ -110,13 +110,16 @@ function onKey(event: KeyboardEvent) {
   display: flex;
   justify-content: center;
   padding-top: 12vh;
+  animation: lumen-fade-in 120ms ease;
 }
 .palette {
   width: min(560px, calc(100vw - 32px));
   background: var(--bg-elevated);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
+  animation: lumen-modal-in 160ms var(--ease-slow);
 }
 input {
   width: 100%;

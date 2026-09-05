@@ -3,12 +3,15 @@
     <section class="group">
       <h3>外观</h3>
       <div class="row">
-        <label>主题</label>
-        <div class="seg">
+        <label>颜色主题</label>
+        <div class="seg seg-4">
           <button :class="{ on: store.theme === 'night' }" type="button" @click="store.applyTheme('night')">夜间</button>
           <button :class="{ on: store.theme === 'day' }" type="button" @click="store.applyTheme('day')">日间</button>
+          <button :class="{ on: store.theme === 'light' }" type="button" @click="store.applyTheme('light')">明亮</button>
+          <button :class="{ on: store.theme === 'system' }" type="button" @click="store.applyTheme('system')">跟随系统</button>
         </div>
       </div>
+      <p class="hint">「明亮」为纯白高对比主题；「跟随系统」按 macOS / 系统外观自动切换深浅。</p>
     </section>
 
     <section class="group">
@@ -122,6 +125,10 @@ const s = useSettingsStore().settings;
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
+.seg.seg-4 button {
+  padding: 4px 9px;
+  font-size: 11px;
+}
 .seg button {
   padding: 4px 12px;
   color: var(--text-muted);
@@ -129,7 +136,12 @@ const s = useSettingsStore().settings;
 }
 .seg button.on {
   background: var(--accent);
-  color: var(--bg-app);
+  color: #fff;
+}
+.hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-faint);
 }
 .toggle {
   width: 38px;

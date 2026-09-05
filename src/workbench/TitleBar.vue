@@ -10,7 +10,7 @@
         打开文件夹
       </button>
       <button class="icon-btn" type="button" :title="themeTitle" @click="store.toggleTheme()">
-        <Icon :name="store.theme === 'night' ? 'sun' : 'moon'" :size="16" />
+        <Icon :name="store.resolvedTheme === 'night' ? 'sun' : 'moon'" :size="16" />
       </button>
     </div>
   </header>
@@ -25,7 +25,7 @@ import { computed } from "vue";
 
 const store = useWorkbenchStore();
 const themeTitle = computed(() =>
-  store.theme === "night" ? "切换到浅色" : "切换到深色",
+  store.resolvedTheme === "night" ? "切换到浅色" : "切换到深色",
 );
 </script>
 

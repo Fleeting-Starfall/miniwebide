@@ -182,11 +182,12 @@ async function onToggleHidden() {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  animation: lumen-fade-in 120ms ease;
 }
 .dialog {
   width: 540px;
@@ -198,7 +199,8 @@ async function onToggleHidden() {
   border: 1px solid var(--line, #ddd);
   border-radius: var(--radius-lg, 14px);
   padding: 18px 20px 16px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-lg);
+  animation: lumen-modal-in 160ms var(--ease-slow);
 }
 .head {
   display: flex;
@@ -290,6 +292,7 @@ async function onToggleHidden() {
 }
 .input:focus {
   border-color: var(--accent, #c96442);
+  box-shadow: var(--focus-ring);
 }
 .hid {
   display: flex;
@@ -322,6 +325,7 @@ async function onToggleHidden() {
   border-radius: var(--radius-sm, 6px);
   cursor: pointer;
   border: 1px solid transparent;
+  transition: background var(--ease), filter var(--ease), box-shadow var(--ease);
 }
 .ghost {
   background: transparent;

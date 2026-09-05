@@ -2,9 +2,17 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 
 export type ActivityId = "explorer" | "outline" | "search" | "git" | "extensions" | "ai" | "settings";
-export type ThemeId = "night" | "day";
+export type ThemeId = "night" | "day" | "light" | "system";
 
 const THEME_KEY = "lumen.theme";
+
+function resolveTheme(id: ThemeId): "night" | "day" | "light" {
+  if (id === "system") {
+    const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    return dark ? "night" : "light";
+  }
+  return id;
+}
 
 export const useWorkbenchStore = defineStore("workbench", () => {
   const activity = ref<ActivityId>("explorer");
@@ -17,6 +25,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const theme = ref<ThemeId>(
     (localStorage.getItem(THEME_KEY) as ThemeId | null) ?? "night",
   );
+  // 解析后的真实主题（system 会映射到 night/light）
+  const resolvedTheme = ref<"night" | "day" | "light">(resolveTheme(theme.value));
   const statusMessage = ref("就绪");
   const cursorLabel = ref("Ln 1, Col 1");
   const selectionLabel = ref("");
@@ -25,12 +35,23 @@ export const useWorkbenchStore = defineStore("workbench", () => {
 
   function applyTheme(next: ThemeId) {
     theme.value = next;
-    document.documentElement.dataset.theme = next;
+    const resolved = resolveTheme(next);
+    resolvedTheme.value = resolved;
+    document.documentElement.dataset.theme = resolved;
     localStorage.setItem(THEME_KEY, next);
   }
 
   function toggleTheme() {
-    applyTheme(theme.value === "night" ? "day" : "night");
+    // 在 夜间 / 明亮 之间切换（忽略跟随系统，给出明确结果）
+    const cur = resolveTheme(theme.value);
+    applyTheme(cur === "night" ? "light" : "night");
+  }
+
+  // 跟随系统时监听系统配色变化
+  if (typeof window !== "undefined" && window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if (theme.value === "system") applyTheme("system");
+    });
   }
 
   function setActivity(id: ActivityId) {
@@ -57,6 +78,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     commandOpen,
     quickOpen,
     theme,
+    resolvedTheme,
     statusMessage,
     cursorLabel,
     selectionLabel,

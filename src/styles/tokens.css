@@ -22,7 +22,11 @@
   --titlebar-height: 38px;
   --statusbar-height: 24px;
   --ease: 140ms ease;
+  --ease-slow: 220ms cubic-bezier(0.2, 0, 0, 1);
   --focus-ring: 0 0 0 2px var(--accent-ring);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.22), 0 6px 16px rgba(0, 0, 0, 0.12);
 }
 
 :root[data-theme="night"] {
@@ -77,4 +81,32 @@
   --tab-active: #faf8f4;
   --scrollbar: #c5bdae;
   --welcome-veil: radial-gradient(1200px 480px at 50% -10%, rgba(158, 106, 54, 0.12), transparent 55%);
+}
+
+/* 清亮明亮主题：纯白高对比（Claude 赤陶橙品牌色） */
+:root[data-theme="light"] {
+  --bg-app: #ffffff;
+  --bg-chrome: #f7f8fa;
+  --bg-sidebar: #fbfbfd;
+  --bg-editor: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(15, 23, 42, 0.045);
+  --bg-active: rgba(201, 100, 66, 0.10);
+  --bg-input: #ffffff;
+  --line: #e7e9ee;
+  --line-strong: #d6dae1;
+  --text: #20242e;
+  --text-muted: #5c6473;
+  --text-faint: #8b93a3;
+  --accent: #c96442;
+  --accent-hover: #db7250;
+  --accent-dim: rgba(201, 100, 66, 0.10);
+  --accent-ring: rgba(201, 100, 66, 0.38);
+  --ok: #1f8a4c;
+  --warn: #b07a13;
+  --danger: #d2453f;
+  --folder: #c96442;
+  --tab-active: #ffffff;
+  --scrollbar: #ccd2dc;
+  --welcome-veil: radial-gradient(1200px 480px at 50% -10%, rgba(201, 100, 66, 0.10), transparent 55%);
 }

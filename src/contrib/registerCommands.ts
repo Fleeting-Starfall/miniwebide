@@ -71,6 +71,26 @@ export function registerWorkbenchCommands() {
     run: () => useWorkbenchStore().toggleTheme(),
   });
   registerCommand({
+    id: "workbench.action.selectTheme.night",
+    title: "选择颜色主题：夜间",
+    run: () => useWorkbenchStore().applyTheme("night"),
+  });
+  registerCommand({
+    id: "workbench.action.selectTheme.day",
+    title: "选择颜色主题：日间",
+    run: () => useWorkbenchStore().applyTheme("day"),
+  });
+  registerCommand({
+    id: "workbench.action.selectTheme.light",
+    title: "选择颜色主题：明亮",
+    run: () => useWorkbenchStore().applyTheme("light"),
+  });
+  registerCommand({
+    id: "workbench.action.selectTheme.system",
+    title: "选择颜色主题：跟随系统",
+    run: () => useWorkbenchStore().applyTheme("system"),
+  });
+  registerCommand({
     id: "workbench.action.search",
     title: "在工作区中搜索",
     key: "Mod+Shift+F",

@@ -126,6 +126,7 @@ watch(
   display: grid;
   place-items: start center;
   padding-top: 12vh;
+  animation: lumen-fade-in 120ms ease;
 }
 .lp {
   width: 460px;
@@ -133,8 +134,9 @@ watch(
   background: var(--bg-elevated);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
+  animation: lumen-modal-in 160ms var(--ease-slow);
 }
 .lp-input {
   width: 100%;
