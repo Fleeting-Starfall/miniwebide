@@ -43,6 +43,7 @@ const items: { id: ActivityId; icon: string; title: string }[] = [
   { id: "search", icon: "search", title: "搜索" },
   { id: "git", icon: "git", title: "源代码管理" },
   { id: "extensions", icon: "extensions", title: "扩展" },
+  { id: "ai", icon: "ai", title: "AI 助手" },
 ];
 </script>
 

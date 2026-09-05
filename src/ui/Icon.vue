@@ -66,6 +66,10 @@
       <rect x="4" y="5" width="16" height="14" rx="1.5" />
       <path d="M4 9h16M10 9v10" />
     </template>
+    <template v-else-if="name === 'ai'">
+      <path d="M4 7h16v9H9l-4 3v-3H4z" />
+      <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" />
+    </template>
   </svg>
 </template>
 

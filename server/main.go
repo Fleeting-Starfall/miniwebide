@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const version = "0.1.0"
@@ -159,6 +161,8 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleTermStream(w, r)
 	case r.URL.Path == "/api/term/input" && r.Method == http.MethodPost:
 		handleTermInput(w, r)
+	case r.URL.Path == "/api/ai/chat" && r.Method == http.MethodPost:
+		handleAIChat(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -634,4 +638,90 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 	}
 	termBroadcast("")
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ---------- AI 侧栏：把对话流式代理到兼容 OpenAI 的 Chat Completions 接口 ----------
+
+func handleAIChat(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Messages []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"messages"`
+		Key   string `json:"key"`
+		Model string `json:"model"`
+		Base  string `json:"base"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) == 0 {
+		http.Error(w, "缺少 messages", http.StatusBadRequest)
+		return
+	}
+	if body.Key == "" {
+		http.Error(w, "缺少 API Key", http.StatusBadRequest)
+		return
+	}
+	model := body.Model
+	if model == "" {
+		model = "deepseek-v4-flash"
+	}
+	base := body.Base
+	if base == "" {
+		base = "https://api.deepseek.com"
+	}
+
+	payload := map[string]any{
+		"model":    model,
+		"messages": body.Messages,
+		"stream":   true,
+	}
+	pj, err := json.Marshal(payload)
+	if err != nil {
+		http.Error(w, "请求构造失败", http.StatusInternalServerError)
+		return
+	}
+	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(base, "/")+"/chat/completions", bytes.NewReader(pj))
+	if err != nil {
+		http.Error(w, "请求构造失败", http.StatusInternalServerError)
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+body.Key)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 120 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		http.Error(w, "调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(resp.StatusCode)
+		writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(b))})
+		return
+	}
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		io.Copy(w, resp.Body)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.WriteHeader(http.StatusOK)
+	buf := make([]byte, 4096)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			_, _ = w.Write(buf[:n])
+			flusher.Flush()
+		}
+		if rerr != nil {
+			break
+		}
+	}
 }

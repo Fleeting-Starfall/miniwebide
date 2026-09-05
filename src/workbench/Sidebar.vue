@@ -38,6 +38,8 @@
 
     <ExtensionsPanel v-else-if="store.activity === 'extensions'" />
 
+    <AiPanel v-else-if="store.activity === 'ai'" />
+
     <div v-else class="placeholder">
       <p class="kicker">{{ title }}</p>
       <p>{{ placeholder }}</p>
@@ -53,6 +55,7 @@ import SearchPanel from "@/contrib/search/SearchPanel.vue";
 import SettingsPanel from "@/workbench/SettingsPanel.vue";
 import GitPanel from "@/workbench/GitPanel.vue";
 import ExtensionsPanel from "@/workbench/ExtensionsPanel.vue";
+import AiPanel from "@/workbench/AiPanel.vue";
 import { addFile, addFolder, files, refreshDir, resumeFolder } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -63,6 +66,7 @@ const title = computed(() => {
   if (store.activity === "search") return "搜索";
   if (store.activity === "settings") return "设置";
   if (store.activity === "git") return "源代码管理";
+  if (store.activity === "ai") return "AI 助手";
   return "扩展";
 });
 
