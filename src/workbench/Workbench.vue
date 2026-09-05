@@ -22,8 +22,9 @@
     <StatusBar />
     <CommandPalette />
     <QuickOpen />
-    <LanguagePicker />
-  </div>
+        <LanguagePicker />
+        <RootPicker />
+      </div>
 </template>
 
 <script setup lang="ts">
@@ -32,6 +33,7 @@ import BottomPanel from "@/workbench/BottomPanel.vue";
 import CommandPalette from "@/workbench/CommandPalette.vue";
 import QuickOpen from "@/workbench/QuickOpen.vue";
 import LanguagePicker from "@/workbench/LanguagePicker.vue";
+import RootPicker from "@/workbench/RootPicker.vue";
 import EditorArea from "@/workbench/EditorArea.vue";
 import Sidebar from "@/workbench/Sidebar.vue";
 import SplitHandle from "@/ui/SplitHandle.vue";

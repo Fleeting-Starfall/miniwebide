@@ -71,21 +71,30 @@ export const files = reactive({
 export async function detectDrive(): Promise<void> {
   if (await httpProbe()) {
     active = httpDrive;
+    files.driveKind = active.kind;
+    files.supported = active.supported();
+    files.modeLabel = active.label;
+    files.persistent = active.persistent;
+    // 本地后端不需要用户手势，启动即打开；未设目录会自动弹出选择框
+    await active.open();
+    syncState();
   } else if (fsaDrive.supported()) {
     active = fsaDrive;
-  } else {
-    active = nullDrive;
-  }
-  files.driveKind = active.kind;
-  files.supported = active.supported();
-  files.modeLabel = active.label;
-  files.persistent = active.persistent;
-  // FSA 模式下尝试静默恢复上次授权的目录
-  if (active === fsaDrive) {
+    files.driveKind = active.kind;
+    files.supported = active.supported();
+    files.modeLabel = active.label;
+    files.persistent = active.persistent;
+    // FSA 模式下尝试静默恢复上次授权的目录
     const ok = await fsaDrive.resume();
     files.rootName = fsaDrive.rootName();
     files.open = ok;
     files.needsGesture = fsaDrive.needsGesture();
+  } else {
+    active = nullDrive;
+    files.driveKind = active.kind;
+    files.supported = active.supported();
+    files.modeLabel = active.label;
+    files.persistent = active.persistent;
   }
 }
 

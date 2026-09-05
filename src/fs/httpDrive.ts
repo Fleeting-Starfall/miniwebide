@@ -1,4 +1,5 @@
 import type { DirEntry, Drive, FileModel } from "@/fs/types";
+import { askRootPath } from "@/services/rootPicker";
 
 const API = "/api";
 
@@ -53,10 +54,7 @@ export const httpDrive: Drive = {
       return false;
     }
     if (m.needRoot) {
-      const p = window.prompt(
-        "输入要编辑的目录绝对路径（例如 /Users/you/Projects）：\n也可以启动时用 lumen-server --root <路径> 指定。",
-        "",
-      );
+      const p = await askRootPath();
       if (!p) {
         errMsg = "未选择目录";
         return false;
