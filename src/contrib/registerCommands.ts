@@ -5,6 +5,7 @@ import {
   closeGroup,
   openPreview,
   saveActive,
+  saveAll,
   splitRight,
 } from "@/services/editorService";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -30,6 +31,12 @@ export function registerWorkbenchCommands() {
     title: "保存当前文件",
     key: "Mod+S",
     run: () => saveActive(),
+  });
+  registerCommand({
+    id: "workbench.action.files.saveAll",
+    title: "保存全部",
+    key: "Mod+Alt+S",
+    run: () => saveAll(),
   });
   registerCommand({
     id: "workbench.action.showCommands",

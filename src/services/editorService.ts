@@ -209,6 +209,23 @@ export async function saveActive(): Promise<void> {
   useWorkbenchStore().statusMessage = `已保存 ${path}`;
 }
 
+export async function saveAll(): Promise<void> {
+  let n = 0;
+  for (const group of editors.groups) {
+    for (const tab of group.tabs) {
+      if (!tab.dirty) continue;
+      const model = models.get(tab.path);
+      if (!model) continue;
+      const text = model.getValue();
+      await saveFile(tab.path, text);
+      saved.set(tab.path, text);
+      tab.dirty = false;
+      n += 1;
+    }
+  }
+  useWorkbenchStore().statusMessage = n ? `已保存 ${n} 个文件` : "没有需要保存的文件";
+}
+
 export function closeTab(path: string, groupId?: string) {
   const targets = groupId ? editors.groups.filter((g) => g.id === groupId) : editors.groups;
   for (const group of targets) {
