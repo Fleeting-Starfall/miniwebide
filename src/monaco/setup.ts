@@ -4,6 +4,14 @@ import htmlWorker from "monaco-editor/language/html/html.worker?worker";
 import jsonWorker from "monaco-editor/language/json/json.worker?worker";
 import tsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import * as monaco from "monaco-editor";
+import {
+  javascriptDefaults,
+  typescriptDefaults,
+  JsxEmit,
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+} from "monaco-editor/languages/features/typescript/register";
 
 self.MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
@@ -14,6 +22,42 @@ self.MonacoEnvironment = {
     return new editorWorker();
   },
 };
+
+// 配置 Monaco 内置的 TypeScript / JavaScript 语言服务：
+// 现代编译选项 + 急切同步（让诊断面板能跨所有打开模型捕获错误）+ 诊断开关。
+// 注意：monaco.languages.typescript 在 0.56 已废弃，真正可用的 API 在 esm 贡献模块。
+export function setupTypeScript(): void {
+  const compilerOptions = {
+    target: ScriptTarget.ESNext,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
+    allowNonTsExtensions: true,
+    allowJs: true,
+    jsx: JsxEmit.Preserve,
+    lib: ["esnext", "dom", "dom.iterable"],
+    noEmit: true,
+    strict: false,
+    skipLibCheck: true,
+    esModuleInterop: true,
+    resolveJsonModule: true,
+    isolatedModules: true,
+    allowImportingTsExtensions: true,
+    moduleDetection: "force",
+  };
+  typescriptDefaults.setCompilerOptions(compilerOptions);
+  javascriptDefaults.setCompilerOptions(compilerOptions);
+  typescriptDefaults.setEagerModelSync(true);
+  javascriptDefaults.setEagerModelSync(true);
+  typescriptDefaults.setDiagnosticsOptions({
+    noSemanticValidation: false,
+    noSyntaxValidation: false,
+    diagnosticCodesToIgnore: [1375, 1378], // 异步生成器/顶层 await 等误报
+  });
+  javascriptDefaults.setDiagnosticsOptions({
+    noSemanticValidation: false,
+    noSyntaxValidation: false,
+  });
+}
 
 export function defineEditorThemes() {
   monaco.editor.defineTheme("lumen-night", {
