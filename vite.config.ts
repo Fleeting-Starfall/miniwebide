@@ -21,6 +21,14 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:5678',
         changeOrigin: true,
+        // 让 SSE（集成终端 /api/term）实时流式，不被代理缓冲
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes) => {
+            proxyRes.headers['cache-control'] = 'no-cache, no-transform'
+            proxyRes.headers['connection'] = 'keep-alive'
+            proxyRes.headers['x-accel-buffering'] = 'no'
+          })
+        },
       },
     },
   },

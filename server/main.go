@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 )
 
 const version = "0.1.0"
@@ -153,6 +155,10 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleGitCommit(w, r)
 	case r.URL.Path == "/api/git/log" && r.Method == http.MethodGet:
 		handleGitLog(w, r)
+	case r.URL.Path == "/api/term" && r.Method == http.MethodGet:
+		handleTermStream(w, r)
+	case r.URL.Path == "/api/term/input" && r.Method == http.MethodPost:
+		handleTermInput(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -505,4 +511,127 @@ func handleGitLog(w http.ResponseWriter, _ *http.Request) {
 		commits = append(commits, gitCommit{Hash: parts[0], Author: parts[1], Date: parts[2], Message: parts[3]})
 	}
 	writeJSON(w, map[string]any{"commits": commits})
+}
+
+// ---------- 集成终端（SSE 流式输出 + POST 执行 shell 命令） ----------
+
+var (
+	termMu   sync.Mutex
+	termOut  chan string // 当前 SSE 会话的输出通道；nil 表示无连接
+	termOpen bool
+)
+
+func termBroadcast(line string) {
+	termMu.Lock()
+	ch := termOut
+	termMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- line:
+		default:
+		}
+	}
+}
+
+func handleTermStream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+
+	termMu.Lock()
+	if termOpen {
+		termMu.Unlock()
+		fmt.Fprintf(w, "data: 终端已被其他连接占用，请关闭后再试。\n\n")
+		flusher.Flush()
+		return
+	}
+	ch := make(chan string, 128)
+	termOut = ch
+	termOpen = true
+	termMu.Unlock()
+
+	defer func() {
+		termMu.Lock()
+		termOut = nil
+		termOpen = false
+		termMu.Unlock()
+	}()
+
+	dir := root
+	if dir == "" {
+		dir = "(未设置工作目录)"
+	}
+	fmt.Fprintf(w, "data: $ Lumen 集成终端 · 工作目录: %s\n\n", dir)
+	flusher.Flush()
+
+	ctx := r.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case line, ok := <-ch:
+			if !ok {
+				return
+			}
+			fmt.Fprintf(w, "data: %s\n\n", line)
+			flusher.Flush()
+		}
+	}
+}
+
+func handleTermInput(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Cmd string `json:"cmd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "缺少 cmd", http.StatusBadRequest)
+		return
+	}
+	cmd := strings.TrimRight(strings.TrimRight(body.Cmd, "\r"), "\n")
+	if cmd == "" {
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	termBroadcast("$ " + cmd)
+	if root == "" {
+		termBroadcast("尚未设置工作目录，无法执行命令。请先打开一个文件夹。")
+		termBroadcast("")
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	c := exec.Command("sh", "-c", cmd)
+	c.Dir = root
+	c.Env = append(os.Environ(), "PWD="+root)
+	stdout, err := c.StdoutPipe()
+	if err != nil {
+		termBroadcast("无法启动命令: " + err.Error())
+		termBroadcast("")
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	c.Stderr = c.Stdout // 合并 stderr 到同一流
+	if err := c.Start(); err != nil {
+		termBroadcast("启动失败: " + err.Error())
+		termBroadcast("")
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	go func() {
+		for sc.Scan() {
+			termBroadcast(sc.Text())
+		}
+	}()
+	if err := c.Wait(); err != nil {
+		termBroadcast("exit: " + err.Error())
+	}
+	termBroadcast("")
+	writeJSON(w, map[string]any{"ok": true})
 }

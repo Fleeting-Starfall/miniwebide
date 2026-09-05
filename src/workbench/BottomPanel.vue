@@ -5,7 +5,7 @@
       <button :class="{ on: tab === 'problems' }" type="button" @click="tab = 'problems'">
         问题<span v-if="problems.length" class="badge">{{ problems.length }}</span>
       </button>
-      <button type="button" disabled>终端</button>
+      <button :class="{ on: tab === 'terminal' }" type="button" @click="tab = 'terminal'">终端</button>
     </div>
 
     <div v-if="tab === 'output'" class="log app-scroll">
@@ -15,7 +15,7 @@
       <p>{{ store.statusMessage }}</p>
     </div>
 
-    <div v-else class="problems app-scroll">
+    <div v-else-if="tab === 'problems'" class="problems app-scroll">
       <p v-if="!problems.length" class="empty">没有检测到问题。</p>
       <button
         v-for="(p, i) in problems"
@@ -29,6 +29,8 @@
         <span class="loc">{{ p.name }}:{{ p.line }}</span>
       </button>
     </div>
+
+    <TerminalPane v-show="tab === 'terminal'" />
   </section>
 </template>
 
@@ -38,10 +40,11 @@ import { files } from "@/services/fileService";
 import { openAt } from "@/services/editorService";
 import { useProblemsStore } from "@/stores/problems";
 import { useWorkbenchStore } from "@/stores/workbench";
+import TerminalPane from "@/workbench/TerminalPane.vue";
 
 const store = useWorkbenchStore();
 const problems = useProblemsStore().problems;
-const tab = ref<"output" | "problems">("output");
+const tab = ref<"output" | "problems" | "terminal">("output");
 
 function icon(sev: string): string {
   if (sev === "error") return "✕";
