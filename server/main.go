@@ -170,6 +170,14 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleGitCommit(w, r)
 	case r.URL.Path == "/api/git/log" && r.Method == http.MethodGet:
 		handleGitLog(w, r)
+	case r.URL.Path == "/api/git/branch" && r.Method == http.MethodGet:
+		handleGitBranch(w, r)
+	case r.URL.Path == "/api/git/branch" && r.Method == http.MethodPost:
+		handleGitBranchCreate(w, r)
+	case r.URL.Path == "/api/git/diff" && r.Method == http.MethodGet:
+		handleGitDiff(w, r)
+	case r.URL.Path == "/api/git/stage" && r.Method == http.MethodPost:
+		handleGitStage(w, r)
 	case r.URL.Path == "/api/term" && r.Method == http.MethodGet:
 		handleTermStream(w, r)
 	case r.URL.Path == "/api/term/input" && r.Method == http.MethodPost:
@@ -667,7 +675,109 @@ func handleGitLog(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"commits": commits})
 }
 
-// ---------- 集成终端（SSE 流式输出 + POST 执行 shell 命令） ----------
+// handleGitBranch 返回当前分支与全部分支列表。非 git 仓库或出错时返回空结构，不报 500。
+func handleGitBranch(w http.ResponseWriter, _ *http.Request) {
+	current := ""
+	if out, err := gitRun("symbolic-ref", "--short", "HEAD"); err == nil {
+		current = strings.TrimSpace(out)
+	} else if out2, err2 := gitRun("rev-parse", "--short", "HEAD"); err2 == nil {
+		// detached HEAD 场景：给出简短 commit 标识
+		current = "detached@" + strings.TrimSpace(out2)
+	}
+
+	branches := []string{}
+	if bout, berr := gitRun("branch", "--format=%(refname:short)"); berr == nil {
+		for _, line := range strings.Split(strings.TrimRight(bout, "\n"), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			branches = append(branches, line)
+		}
+	}
+	writeJSON(w, map[string]any{"current": current, "branches": branches})
+}
+
+// handleGitBranchCreate 新建并切换到分支（checkout 为真或分支已存在则直接切换）。
+func handleGitBranchCreate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name    string `json:"name"`
+		Checkout bool  `json:"checkout"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
+		http.Error(w, "缺少分支名", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+
+	// 分支是否已存在
+	_, exists := gitRun("rev-parse", "--verify", "refs/heads/"+name)
+
+	var out string
+	var err error
+	if body.Checkout || exists == nil {
+		// 切换已有分支
+		out, err = gitRun("checkout", name)
+	} else {
+		// 新建并切换
+		out, err = gitRun("checkout", "-b", name)
+	}
+	if err != nil {
+		http.Error(w, "git 分支操作失败: "+strings.TrimSpace(out), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// handleGitDiff 返回某文件相对 working tree 的未暂存 diff；新建未跟踪文件回退到 --no-index。
+// path 参数必须落在 root 之内，否则 400。
+func handleGitDiff(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	out, _ := gitRun("diff", "--", rel)
+	if strings.TrimSpace(out) == "" {
+		// 未跟踪的新文件：用 --no-index 与 /dev/null 比较，给出内容新增视图
+		if info, statErr := os.Stat(abs); statErr == nil && !info.IsDir() {
+			if noIdx, noErr := gitRun("diff", "--no-index", "--", "/dev/null", abs); noErr == nil {
+				out = noIdx
+			}
+		}
+	}
+	writeJSON(w, map[string]any{"path": rel, "text": out})
+}
+
+// handleGitStage 暂存或取消暂存单个文件。path 必须落在 root 之内，否则 400。
+func handleGitStage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path   string `json:"path"`
+		Staged bool   `json:"staged"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Path) == "" {
+		http.Error(w, "缺少 path", http.StatusBadRequest)
+		return
+	}
+	rel := strings.TrimPrefix(strings.TrimSpace(body.Path), "/")
+	if _, err := resolve(rel); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var out string
+	var err error
+	if body.Staged {
+		out, err = gitRun("add", "--", rel)
+	} else {
+		out, err = gitRun("restore", "--staged", "--", rel)
+	}
+	if err != nil {
+		http.Error(w, "git 暂存操作失败: "+strings.TrimSpace(out), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
 
 var (
 	termMu   sync.Mutex

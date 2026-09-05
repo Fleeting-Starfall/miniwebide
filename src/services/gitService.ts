@@ -5,6 +5,16 @@ export type GitFile = {
   status: string; // M / A / D / ? / U / R
 };
 
+export type GitBranchInfo = {
+  current: string;
+  branches: string[];
+};
+
+export type GitDiff = {
+  path: string;
+  text: string;
+};
+
 export type GitCommit = {
   hash: string;
   author: string;
@@ -51,4 +61,49 @@ export async function commitChanges(message: string): Promise<void> {
   const data = await res.json();
   if (!res.ok) throw new Error(data.message ?? "提交失败");
   await refreshGit();
+}
+
+export async function getBranches(): Promise<GitBranchInfo> {
+  const res = await fetch("/api/git/branch");
+  const data = await res.json();
+  return {
+    current: data.current ?? "",
+    branches: data.branches ?? [],
+  };
+}
+
+export async function switchBranch(name: string): Promise<void> {
+  const res = await fetch("/api/git/branch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, checkout: true }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message ?? "切换分支失败");
+}
+
+export async function createBranch(name: string, checkout = true): Promise<void> {
+  const res = await fetch("/api/git/branch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, checkout }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message ?? "创建分支失败");
+}
+
+export async function getDiff(path: string): Promise<GitDiff> {
+  const res = await fetch("/api/git/diff?path=" + encodeURIComponent(path));
+  const data = await res.json();
+  return { path: data.path ?? path, text: data.text ?? "" };
+}
+
+export async function setStaged(path: string, staged: boolean): Promise<void> {
+  const res = await fetch("/api/git/stage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, staged }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message ?? "暂存操作失败");
 }
