@@ -2,6 +2,7 @@ import * as monaco from "monaco-editor";
 import { computed, reactive } from "vue";
 import { languageFromPath } from "@/fs/language";
 import { readFile, saveFile } from "@/services/fileService";
+import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 export type Tab = {
@@ -53,6 +54,33 @@ export function getModel(path: string): monaco.editor.ITextModel | undefined {
   return models.get(path);
 }
 
+const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleAutoSave(path: string) {
+  const existing = autoSaveTimers.get(path);
+  if (existing) clearTimeout(existing);
+  autoSaveTimers.set(
+    path,
+    setTimeout(() => {
+      autoSaveTimers.delete(path);
+      void savePath(path);
+    }, 500),
+  );
+}
+
+async function savePath(path: string) {
+  const model = models.get(path);
+  if (!model) return;
+  const text = model.getValue();
+  await saveFile(path, text);
+  saved.set(path, text);
+  for (const g of editors.groups) {
+    const tab = g.tabs.find((t) => t.path === path);
+    if (tab) tab.dirty = false;
+  }
+  useWorkbenchStore().statusMessage = `已自动保存 ${path}`;
+}
+
 async function ensureModel(path: string): Promise<monaco.editor.ITextModel> {
   let model = models.get(path);
   if (!model) {
@@ -67,6 +95,7 @@ async function ensureModel(path: string): Promise<monaco.editor.ITextModel> {
         const tab = g.tabs.find((t) => t.path === path);
         if (tab) tab.dirty = text !== base;
       }
+      if (useSettingsStore().settings.autoSave) scheduleAutoSave(path);
     });
   }
   return model;

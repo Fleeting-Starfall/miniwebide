@@ -6,6 +6,7 @@
 import * as monaco from "monaco-editor";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getModel, revealTo, updateCursor } from "@/services/editorService";
+import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 const props = defineProps<{
@@ -18,6 +19,19 @@ const host = ref<HTMLElement | null>(null);
 let editor: monaco.editor.IStandaloneCodeEditor | null = null;
 
 const store = useWorkbenchStore();
+const settings = useSettingsStore().settings;
+
+function applySettings() {
+  if (!editor) return;
+  editor.updateOptions({
+    fontSize: settings.fontSize,
+    lineHeight: settings.lineHeight,
+    tabSize: settings.tabSize,
+    wordWrap: settings.wordWrap ? "on" : "off",
+    minimap: { enabled: settings.minimap, scale: 1 },
+    renderWhitespace: settings.renderWhitespace ? "all" : "none",
+  });
+}
 
 function bindModel() {
   if (!editor) return;
@@ -63,6 +77,7 @@ onMounted(() => {
     updateCursor(e.position.lineNumber, e.position.column);
   });
   bindModel();
+  applySettings();
 });
 
 // 切换文件：复用同一编辑器实例，仅换 model（共享 Monaco model，光标/撤销栈各自独立）。
@@ -93,6 +108,8 @@ watch(
     monaco.editor.setTheme(theme === "night" ? "lumen-night" : "lumen-day");
   },
 );
+
+watch(settings, applySettings, { deep: true });
 
 onBeforeUnmount(() => {
   editor?.dispose();

@@ -22,9 +22,10 @@
     </button>
     <button
       class="slot"
+      :class="{ on: store.activity === 'settings' && store.sidebarOpen }"
       type="button"
-      title="设置 / 主题"
-      @click="store.toggleTheme()"
+      title="设置"
+      @click="store.setActivity('settings')"
     >
       <Icon name="settings" :size="18" />
     </button>

@@ -32,6 +32,8 @@
 
     <SearchPanel v-else-if="store.activity === 'search'" />
 
+    <SettingsPanel v-else-if="store.activity === 'settings'" />
+
     <div v-else class="placeholder">
       <p class="kicker">{{ title }}</p>
       <p>{{ placeholder }}</p>
@@ -44,6 +46,7 @@ import { computed } from "vue";
 import Icon from "@/ui/Icon.vue";
 import FileTree from "@/contrib/explorer/FileTree.vue";
 import SearchPanel from "@/contrib/search/SearchPanel.vue";
+import SettingsPanel from "@/workbench/SettingsPanel.vue";
 import { addFile, addFolder, files, refreshDir, resumeFolder } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -52,6 +55,7 @@ const store = useWorkbenchStore();
 const title = computed(() => {
   if (store.activity === "explorer") return files.rootName || "资源管理器";
   if (store.activity === "search") return "搜索";
+  if (store.activity === "settings") return "设置";
   if (store.activity === "git") return "源代码管理";
   return "扩展";
 });

@@ -89,6 +89,13 @@ export function registerWorkbenchCommands() {
     run: () => closeGroup(),
   });
   registerCommand({
+    id: "workbench.action.openSettings",
+    title: "打开设置",
+    run: () => {
+      useWorkbenchStore().setActivity("settings");
+    },
+  });
+  registerCommand({
     id: "workbench.action.quickOpenHint",
     title: "打开文件（请在资源管理器中点击）",
     run: () => {
