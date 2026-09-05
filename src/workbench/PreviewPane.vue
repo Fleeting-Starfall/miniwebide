@@ -14,6 +14,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { marked } from "marked";
 import { getModel } from "@/services/editorService";
+import { debounce } from "@/services/debounce";
 
 const props = defineProps<{
   path: string;
@@ -22,6 +23,9 @@ const props = defineProps<{
 }>();
 
 const text = ref("");
+
+// 防抖刷新：大文档逐键重解析 + iframe 重渲很重，节流到 ~200ms（输入停顿后才渲染）。
+const debouncedRefresh = debounce(refresh, 200);
 
 function refresh() {
   const model = getModel(props.path);
@@ -38,16 +42,21 @@ let listener: { dispose(): void } | undefined;
 function attach() {
   listener?.dispose();
   listener = undefined;
+  // 切换文件立即刷新（取消挂起的防抖，避免拿到旧内容）。
+  debouncedRefresh.cancel();
   const model = getModel(props.path);
   if (model) {
-    listener = model.onDidChangeContent(refresh);
+    listener = model.onDidChangeContent(debouncedRefresh);
     refresh();
   }
 }
 
 onMounted(attach);
 watch(() => props.path, attach);
-onBeforeUnmount(() => listener?.dispose());
+onBeforeUnmount(() => {
+  debouncedRefresh.cancel();
+  listener?.dispose();
+});
 </script>
 
 <style scoped>
