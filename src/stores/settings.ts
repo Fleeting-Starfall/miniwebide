@@ -9,6 +9,13 @@ export type EditorSettings = {
   minimap: boolean;
   autoSave: boolean;
   renderWhitespace: boolean;
+  fontFamily: string;
+  cursorStyle: "line" | "block" | "underline" | "line-thin" | "block-outline";
+  cursorBlinking: "blink" | "smooth" | "phase" | "expand" | "solid";
+  smoothScrolling: boolean;
+  columnSelection: boolean;
+  renderIndentGuides: boolean;
+  autoSaveDelay: number;
 };
 
 const KEY = "lumen.settings";
@@ -21,6 +28,13 @@ const DEFAULTS: EditorSettings = {
   minimap: true,
   autoSave: false,
   renderWhitespace: false,
+  fontFamily: '"IBM Plex Mono", "Source Han Mono SC", ui-monospace, monospace',
+  cursorStyle: "line",
+  cursorBlinking: "smooth",
+  smoothScrolling: true,
+  columnSelection: false,
+  renderIndentGuides: true,
+  autoSaveDelay: 500,
 };
 
 function load(): EditorSettings {

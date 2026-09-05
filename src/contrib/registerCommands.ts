@@ -150,6 +150,13 @@ export function registerWorkbenchCommands() {
       useWorkbenchStore().openLanguagePicker();
     },
   });
+  registerCommand({
+    id: "workbench.action.showKeybindings",
+    title: "打开键盘快捷方式",
+    run: () => {
+      useWorkbenchStore().keybindingsOpen = true;
+    },
+  });
 }
 
 export { execute };

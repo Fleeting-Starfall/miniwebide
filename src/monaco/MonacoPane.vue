@@ -36,6 +36,16 @@ function applySettings() {
     wordWrap: settings.wordWrap ? "on" : "off",
     minimap: { enabled: settings.minimap, scale: 1 },
     renderWhitespace: settings.renderWhitespace ? "all" : "none",
+    fontFamily: settings.fontFamily,
+    cursorStyle: settings.cursorStyle,
+    cursorBlinking: settings.cursorBlinking,
+    smoothScrolling: settings.smoothScrolling,
+    columnSelection: settings.columnSelection,
+    guides: {
+      bracketPairs: true,
+      indentation: settings.renderIndentGuides,
+      highlightActiveIndentation: true,
+    },
   });
 }
 

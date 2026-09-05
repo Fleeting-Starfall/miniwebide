@@ -24,6 +24,7 @@
     <QuickOpen />
         <LanguagePicker />
         <RootPicker />
+        <KeybindingsPanel />
       </div>
 </template>
 
@@ -34,6 +35,7 @@ import CommandPalette from "@/workbench/CommandPalette.vue";
 import QuickOpen from "@/workbench/QuickOpen.vue";
 import LanguagePicker from "@/workbench/LanguagePicker.vue";
 import RootPicker from "@/workbench/RootPicker.vue";
+import KeybindingsPanel from "@/workbench/KeybindingsPanel.vue";
 import EditorArea from "@/workbench/EditorArea.vue";
 import Sidebar from "@/workbench/Sidebar.vue";
 import SplitHandle from "@/ui/SplitHandle.vue";

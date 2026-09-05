@@ -62,6 +62,60 @@
         </button>
         <span class="hint">改动后约 0.5 秒写回磁盘</span>
       </div>
+      <div class="row">
+        <label>自动保存延迟</label>
+        <div class="num">
+          <input v-model.number="s.autoSaveDelay" type="range" min="200" max="3000" step="100" />
+          <span class="val">{{ s.autoSaveDelay }}ms</span>
+        </div>
+      </div>
+      <div class="row">
+        <label>字体族</label>
+        <select v-model="s.fontFamily" class="select">
+          <option :value="monoIBM">等宽（IBM Plex Mono）</option>
+          <option :value="monoSys">等宽（系统默认）</option>
+          <option :value="sansSys">无衬线（系统 UI）</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>光标样式</label>
+        <select v-model="s.cursorStyle" class="select">
+          <option value="line">细线</option>
+          <option value="line-thin">极细线</option>
+          <option value="block">块状</option>
+          <option value="block-outline">空心块</option>
+          <option value="underline">下划线</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>光标闪烁</label>
+        <select v-model="s.cursorBlinking" class="select">
+          <option value="smooth">平滑</option>
+          <option value="blink">闪烁</option>
+          <option value="phase">相位</option>
+          <option value="expand">展开</option>
+          <option value="solid">常亮</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>平滑滚动</label>
+        <button class="toggle" :class="{ on: s.smoothScrolling }" type="button" @click="s.smoothScrolling = !s.smoothScrolling">
+          <span class="knob" />
+        </button>
+      </div>
+      <div class="row">
+        <label>列选择模式</label>
+        <button class="toggle" :class="{ on: s.columnSelection }" type="button" @click="s.columnSelection = !s.columnSelection">
+          <span class="knob" />
+        </button>
+        <span class="hint">按住 Alt 拖拽可选矩形区域</span>
+      </div>
+      <div class="row">
+        <label>缩进参考线</label>
+        <button class="toggle" :class="{ on: s.renderIndentGuides }" type="button" @click="s.renderIndentGuides = !s.renderIndentGuides">
+          <span class="knob" />
+        </button>
+      </div>
     </section>
 
     <p class="foot">设置保存在本机浏览器（localStorage），不随工作区。</p>
@@ -74,6 +128,10 @@ import { useWorkbenchStore } from "@/stores/workbench";
 
 const store = useWorkbenchStore();
 const s = useSettingsStore().settings;
+
+const monoIBM = '"IBM Plex Mono", "Source Han Mono SC", ui-monospace, monospace';
+const monoSys = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const sansSys = 'system-ui, -apple-system, "Segoe UI", "Source Han Sans SC", sans-serif';
 </script>
 
 <style scoped>
@@ -142,6 +200,21 @@ const s = useSettingsStore().settings;
   margin: 6px 0 0;
   font-size: 11px;
   color: var(--text-faint);
+}
+.select {
+  height: 28px;
+  min-width: 150px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.select:focus {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 .toggle {
   width: 38px;

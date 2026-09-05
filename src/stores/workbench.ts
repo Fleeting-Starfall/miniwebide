@@ -22,6 +22,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const panelHeight = ref(160);
   const commandOpen = ref(false);
   const quickOpen = ref(false);
+  const keybindingsOpen = ref(false);
   const theme = ref<ThemeId>(
     (localStorage.getItem(THEME_KEY) as ThemeId | null) ?? "night",
   );
@@ -77,6 +78,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     panelHeight,
     commandOpen,
     quickOpen,
+    keybindingsOpen,
     theme,
     resolvedTheme,
     statusMessage,

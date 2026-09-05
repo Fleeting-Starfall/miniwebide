@@ -70,12 +70,13 @@ const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 function scheduleAutoSave(path: string) {
   const existing = autoSaveTimers.get(path);
   if (existing) clearTimeout(existing);
+  const delay = Math.max(200, useSettingsStore().settings.autoSaveDelay | 0);
   autoSaveTimers.set(
     path,
     setTimeout(() => {
       autoSaveTimers.delete(path);
       void savePath(path);
-    }, 500),
+    }, delay),
   );
 }
 
