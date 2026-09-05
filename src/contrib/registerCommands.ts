@@ -3,6 +3,7 @@ import { openFolder, resumeFolder } from "@/services/fileService";
 import {
   closeActiveTab,
   closeGroup,
+  openPreview,
   saveActive,
   splitRight,
 } from "@/services/editorService";
@@ -94,6 +95,12 @@ export function registerWorkbenchCommands() {
     run: () => {
       useWorkbenchStore().setActivity("settings");
     },
+  });
+  registerCommand({
+    id: "workbench.action.openPreview",
+    title: "打开预览",
+    key: "Mod+Shift+V",
+    run: () => openPreview(),
   });
   registerCommand({
     id: "workbench.action.quickOpenHint",

@@ -16,6 +16,7 @@ export type Group = {
   id: string;
   tabs: Tab[];
   activePath: string;
+  preview?: boolean;
 };
 
 const models = new Map<string, monaco.editor.ITextModel>();
@@ -142,6 +143,27 @@ export function activate(path: string, groupId?: string) {
 
 export function focusGroup(id: string) {
   if (editors.groups.some((g) => g.id === id)) editors.activeGroupId = id;
+}
+
+// 把当前文件拆到右侧新组并切换为预览模式（.md 渲染 / .html iframe）。
+export function openPreview() {
+  const src = activeGroup.value;
+  if (!src || !src.activePath) return;
+  const path = src.activePath;
+  const existing = editors.groups.find((g) => g.preview && g.activePath === path);
+  if (existing) {
+    editors.activeGroupId = existing.id;
+    return;
+  }
+  const group: Group = {
+    id: newGroupId(),
+    tabs: src.tabs.map((t) => ({ ...t })),
+    activePath: path,
+    preview: true,
+  };
+  const idx = editors.groups.findIndex((g) => g.id === src.id);
+  editors.groups.splice(idx + 1, 0, group);
+  editors.activeGroupId = group.id;
 }
 
 // 把当前聚焦组的当前文件拆到右侧新组（共享同一份 Monaco model，不重复加载）。

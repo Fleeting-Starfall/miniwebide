@@ -42,6 +42,13 @@
             <p>这个编辑器组是空的</p>
             <p class="hint">从文件树点开一个文件，或按 ⌘\ 把当前文件拆到这里</p>
           </div>
+          <PreviewPane
+            v-else-if="group.preview"
+            :key="'prev-' + group.id"
+            :path="group.activePath"
+            :group-id="group.id"
+            :active="group.id === editors.activeGroupId"
+          />
           <MonacoPane
             v-else
             :key="group.id"
@@ -61,6 +68,7 @@
 <script setup lang="ts">
 import Icon from "@/ui/Icon.vue";
 import MonacoPane from "@/monaco/MonacoPane.vue";
+import PreviewPane from "@/workbench/PreviewPane.vue";
 import Welcome from "@/workbench/Welcome.vue";
 import {
   activate,
