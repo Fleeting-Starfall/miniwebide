@@ -1,0 +1,133 @@
+<template>
+  <ul class="tree" role="tree">
+    <li v-for="entry in entries" :key="entry.path">
+      <button
+        class="row"
+        type="button"
+        :style="{ paddingLeft: `${10 + depth * 12}px` }"
+        :class="{ active: editors.activePath === entry.path }"
+        @click="onClick(entry)"
+        @dblclick="onClick(entry)"
+      >
+        <span class="twist" :class="{ open: expanded.has(entry.path), file: entry.kind === 'file' }">
+          <Icon v-if="entry.kind === 'directory'" name="chevron" :size="12" />
+        </span>
+        <span class="glyph" :class="entry.kind">{{ glyph(entry) }}</span>
+        <span class="label">{{ entry.name }}</span>
+      </button>
+      <FileTree
+        v-if="entry.kind === 'directory' && expanded.has(entry.path)"
+        :path="entry.path"
+        :depth="depth + 1"
+      />
+    </li>
+  </ul>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, watch } from "vue";
+import Icon from "@/ui/Icon.vue";
+import { files, refreshDir, type DirEntry } from "@/services/fileService";
+import { editors, openPath } from "@/services/editorService";
+
+const props = defineProps<{
+  path: string;
+  depth?: number;
+}>();
+
+defineOptions({ name: "FileTree" });
+
+const depth = props.depth ?? 0;
+const entries = ref<DirEntry[]>([]);
+const expanded = ref(new Set<string>());
+
+async function load() {
+  if (!files.root) {
+    entries.value = [];
+    return;
+  }
+  entries.value = files.listing.get(props.path) ?? (await refreshDir(props.path));
+}
+
+watch(
+  () => files.listing.get(props.path),
+  (list) => {
+    if (list) entries.value = list;
+  },
+);
+
+onMounted(load);
+
+async function onClick(entry: DirEntry) {
+  if (entry.kind === "directory") {
+    const next = new Set(expanded.value);
+    if (next.has(entry.path)) next.delete(entry.path);
+    else {
+      next.add(entry.path);
+      await refreshDir(entry.path);
+    }
+    expanded.value = next;
+    return;
+  }
+  await openPath(entry.path);
+}
+
+function glyph(entry: DirEntry): string {
+  if (entry.kind === "directory") return "";
+  const ext = entry.name.includes(".") ? entry.name.split(".").pop()!.slice(0, 2) : "·";
+  return ext.toUpperCase();
+}
+</script>
+
+<style scoped>
+.tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  color: var(--text);
+  text-align: left;
+  border-radius: 0;
+}
+.row:hover {
+  background: var(--bg-hover);
+}
+.row.active {
+  background: var(--bg-active);
+}
+.twist {
+  width: 12px;
+  color: var(--text-faint);
+  display: grid;
+  place-items: center;
+  transition: transform var(--ease);
+}
+.twist.open {
+  transform: rotate(90deg);
+}
+.twist.file {
+  visibility: hidden;
+}
+.glyph {
+  width: 16px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: -0.04em;
+  color: var(--accent);
+  text-align: center;
+}
+.glyph.directory {
+  width: 0;
+}
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

@@ -1,0 +1,155 @@
+<template>
+  <aside class="sidebar">
+    <div class="head">
+      <span>{{ title }}</span>
+      <div v-if="store.activity === 'explorer'" class="tools">
+        <button type="button" title="新建文件" @click="newFile">
+          <Icon name="plus" :size="14" />
+        </button>
+        <button type="button" title="新建文件夹" @click="newFolder">
+          <Icon name="folder-plus" :size="14" />
+        </button>
+        <button type="button" title="刷新" @click="refresh">
+          <Icon name="refresh" :size="14" />
+        </button>
+      </div>
+    </div>
+
+    <div v-if="store.activity === 'explorer'" class="body app-scroll">
+      <div v-if="!files.supported" class="hint">
+        此浏览器没有 File System Access API。请用最新版 Chrome 或 Edge。这与 JupyterLite 打开本机目录是同一套接口。
+      </div>
+      <div v-else-if="files.needsGesture" class="hint">
+        <p>找到上次的文件夹「{{ files.rootName }}」，需要你再点一次以恢复读写权限。</p>
+        <button class="primary" type="button" @click="resumeFolder()">授权并打开</button>
+      </div>
+      <div v-else-if="!files.root" class="hint">
+        还没有工作区。打开一个本机目录后，编辑会直接写回磁盘。
+      </div>
+      <FileTree v-else path="" />
+      <p v-if="files.error" class="error">{{ files.error }}</p>
+    </div>
+
+    <SearchPanel v-else-if="store.activity === 'search'" />
+
+    <div v-else class="placeholder">
+      <p class="kicker">{{ title }}</p>
+      <p>{{ placeholder }}</p>
+    </div>
+  </aside>
+</template>
+
+<script setup lang="ts">
+import { computed } from "vue";
+import Icon from "@/ui/Icon.vue";
+import FileTree from "@/contrib/explorer/FileTree.vue";
+import SearchPanel from "@/contrib/search/SearchPanel.vue";
+import { addFile, addFolder, files, refreshDir, resumeFolder } from "@/services/fileService";
+import { useWorkbenchStore } from "@/stores/workbench";
+
+const store = useWorkbenchStore();
+
+const title = computed(() => {
+  if (store.activity === "explorer") return files.rootName || "资源管理器";
+  if (store.activity === "search") return "搜索";
+  if (store.activity === "git") return "源代码管理";
+  return "扩展";
+});
+
+const placeholder = computed(() => {
+  if (store.activity === "git") return "计划用 isomorphic-git 适配同一套本地 Drive，无需单独 clone。";
+  return "扩展宿主还没做。侧栏先占位，避免以后拆工作台。";
+});
+
+async function newFile() {
+  if (!files.root) return;
+  const name = window.prompt("文件名（相对工作区）", "untitled.txt");
+  if (!name) return;
+  await addFile(name);
+}
+
+async function newFolder() {
+  if (!files.root) return;
+  const name = window.prompt("文件夹名（相对工作区）", "untitled");
+  if (!name) return;
+  await addFolder(name);
+}
+
+async function refresh() {
+  if (!files.root) return;
+  await refreshDir("");
+}
+</script>
+
+<style scoped>
+.sidebar {
+  height: 100%;
+  background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.head {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 16px;
+  font-size: var(--font-size-mini);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--line);
+}
+.tools {
+  display: flex;
+  gap: 2px;
+}
+.tools button {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.tools button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 0 16px;
+}
+.hint,
+.placeholder {
+  padding: 16px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+.kicker {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: var(--font-size-mini);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.placeholder p {
+  margin: 0;
+}
+.primary {
+  margin-top: 12px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--bg-app);
+  font-weight: 500;
+}
+.error {
+  margin: 8px 16px;
+  color: var(--danger);
+}
+</style>

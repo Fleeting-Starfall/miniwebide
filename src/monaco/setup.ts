@@ -1,0 +1,62 @@
+import editorWorker from "monaco-editor/editor/editor.worker?worker";
+import cssWorker from "monaco-editor/language/css/css.worker?worker";
+import htmlWorker from "monaco-editor/language/html/html.worker?worker";
+import jsonWorker from "monaco-editor/language/json/json.worker?worker";
+import tsWorker from "monaco-editor/language/typescript/ts.worker?worker";
+import * as monaco from "monaco-editor";
+
+self.MonacoEnvironment = {
+  getWorker(_workerId: string, label: string) {
+    if (label === "json") return new jsonWorker();
+    if (label === "css" || label === "scss" || label === "less") return new cssWorker();
+    if (label === "html" || label === "handlebars" || label === "razor") return new htmlWorker();
+    if (label === "typescript" || label === "javascript") return new tsWorker();
+    return new editorWorker();
+  },
+};
+
+export function defineEditorThemes() {
+  monaco.editor.defineTheme("lumen-night", {
+    base: "vs-dark",
+    inherit: true,
+    rules: [
+      { token: "comment", foreground: "6a6d7a", fontStyle: "italic" },
+      { token: "keyword", foreground: "d4a574" },
+      { token: "string", foreground: "86c49a" },
+      { token: "number", foreground: "e2b88c" },
+      { token: "type", foreground: "c3c7d4" },
+    ],
+    colors: {
+      "editor.background": "#0f1016",
+      "editor.foreground": "#eceae4",
+      "editor.lineHighlightBackground": "#1b1d26",
+      "editorLineNumber.foreground": "#5c5f6b",
+      "editorLineNumber.activeForeground": "#d4a574",
+      "editorCursor.foreground": "#d4a574",
+      "editor.selectionBackground": "#d4a57433",
+      "editorWidget.background": "#1b1d26",
+      "editorWidget.border": "#262833",
+      "minimap.background": "#0f1016",
+    },
+  });
+
+  monaco.editor.defineTheme("lumen-day", {
+    base: "vs",
+    inherit: true,
+    rules: [
+      { token: "comment", foreground: "8a857c", fontStyle: "italic" },
+      { token: "keyword", foreground: "9e6a36" },
+      { token: "string", foreground: "2f7d4a" },
+    ],
+    colors: {
+      "editor.background": "#faf8f4",
+      "editor.foreground": "#1c1a16",
+      "editor.lineHighlightBackground": "#f0ebe3",
+      "editorLineNumber.foreground": "#8a857c",
+      "editorLineNumber.activeForeground": "#9e6a36",
+      "editorCursor.foreground": "#9e6a36",
+      "editor.selectionBackground": "#9e6a3630",
+      "minimap.background": "#faf8f4",
+    },
+  });
+}
