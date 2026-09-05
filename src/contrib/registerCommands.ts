@@ -4,11 +4,25 @@ import {
   closeActiveTab,
   closeGroup,
   openPreview,
+  runEditorAction,
   saveActive,
   saveAll,
   splitRight,
 } from "@/services/editorService";
 import { useWorkbenchStore } from "@/stores/workbench";
+
+// 编辑器动作命令：在聚焦编辑器上执行一个 Monaco 内置动作。
+// 仅绑定不与 Monaco 原生快捷键冲突的组合键；其余动作可在命令面板检索执行。
+function editorCommand(id: string, title: string, action: string, key?: string) {
+  registerCommand({
+    id,
+    title,
+    key,
+    run: () => {
+      void runEditorAction(action);
+    },
+  });
+}
 
 export function registerWorkbenchCommands() {
   registerCommand({
@@ -157,6 +171,26 @@ export function registerWorkbenchCommands() {
       useWorkbenchStore().keybindingsOpen = true;
     },
   });
+
+  // --- 编辑器动作（命令面板可检索；部分绑定非原生快捷键）---
+  editorCommand("editor.action.formatDocument", "格式化文档", "editor.action.formatDocument", "Mod+Alt+F");
+  editorCommand("editor.action.commentLine", "切换行注释", "editor.action.commentLine");
+  editorCommand("editor.action.deleteLines", "删除行", "editor.action.deleteLines");
+  editorCommand("editor.action.indentLines", "缩进选区", "editor.action.indentLines");
+  editorCommand("editor.action.outdentLines", "反缩进选区", "editor.action.outdentLines");
+  editorCommand("editor.action.foldAll", "折叠全部", "editor.action.foldAll", "Mod+Alt+0");
+  editorCommand("editor.action.unfoldAll", "展开全部", "editor.action.unfoldAll", "Mod+Alt+J");
+  editorCommand("editor.action.fold", "折叠当前块", "editor.action.fold");
+  editorCommand("editor.action.unfold", "展开当前块", "editor.action.unfold");
+  editorCommand("editor.action.moveLinesUpAction", "向上移动行", "editor.action.moveLinesUpAction");
+  editorCommand("editor.action.moveLinesDownAction", "向下移动行", "editor.action.moveLinesDownAction");
+  editorCommand("editor.action.copyLinesUpAction", "向上复制行", "editor.action.copyLinesUpAction");
+  editorCommand("editor.action.copyLinesDownAction", "向下复制行", "editor.action.copyLinesDownAction");
+  editorCommand("editor.action.selectAll", "选择全部", "editor.action.selectAll");
+  editorCommand("editor.action.gotoLine", "跳转到行", "editor.action.gotoLine");
+  editorCommand("editor.action.transformToUppercase", "转为大写", "editor.action.transformToUppercase");
+  editorCommand("editor.action.transformToLowercase", "转为小写", "editor.action.transformToLowercase");
+  editorCommand("editor.action.sortLinesAscending", "按行排序", "editor.action.sortLinesAscending");
 }
 
 export { execute };

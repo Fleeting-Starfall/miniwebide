@@ -307,6 +307,17 @@ export function getActiveEditor(): monaco.editor.IStandaloneCodeEditor | undefin
   return editorInstances.get(id);
 }
 
+// 在聚焦的编辑器上执行一个 Monaco 内置动作（格式化、注释、折叠等）。
+// 没有打开的编辑器时安全返回 false，调用方可据此给提示。
+export async function runEditorAction(actionId: string): Promise<boolean> {
+  const editor = getActiveEditor();
+  if (!editor) return false;
+  const action = editor.getAction(actionId);
+  if (!action) return false;
+  await action.run();
+  return true;
+}
+
 // 聚合所有打开文件的 Monaco 诊断（JSON / TS / 语言服务标记）到问题面板。
 const problemMap = new Map<string, Problem[]>();
 
