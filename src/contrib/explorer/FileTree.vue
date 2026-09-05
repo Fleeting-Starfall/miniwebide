@@ -27,7 +27,8 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from "vue";
 import Icon from "@/ui/Icon.vue";
-import { files, refreshDir, type DirEntry } from "@/services/fileService";
+import { files, refreshDir } from "@/services/fileService";
+import type { DirEntry } from "@/fs/types";
 import { editors, openPath } from "@/services/editorService";
 
 const props = defineProps<{
@@ -42,7 +43,7 @@ const entries = ref<DirEntry[]>([]);
 const expanded = ref(new Set<string>());
 
 async function load() {
-  if (!files.root) {
+  if (!files.open) {
     entries.value = [];
     return;
   }

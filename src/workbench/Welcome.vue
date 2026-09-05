@@ -3,9 +3,9 @@
     <div class="veil" />
     <div class="copy">
       <p class="eyebrow">Local workspace</p>
-      <h1>在浏览器里编辑磁盘上的真实文件</h1>
+      <h1>用任意浏览器编辑本机目录</h1>
       <p class="lead">
-        和 JupyterLite 打开本机目录一样：系统弹出文件夹选择器，浏览器拿到目录句柄，读写都发生在你授权的那棵树上，不经过我们的服务器。
+        启动本机上的 lumen-server 后端（Go 写的单文件），浏览器连上 localhost 就能直接读写目录里的文件——Chrome / Edge / Safari / Firefox 都通用，编辑实时落盘，不经过任何外部服务器。
       </p>
       <div class="row">
         <button class="primary" type="button" @click="execute('workbench.action.files.openFolder')">

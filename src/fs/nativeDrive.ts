@@ -1,19 +1,5 @@
-export type EntryKind = "file" | "directory";
-
-export type DirEntry = {
-  name: string;
-  path: string;
-  kind: EntryKind;
-};
-
-export type FileModel = {
-  name: string;
-  path: string;
-  kind: "file";
-  size: number;
-  lastModified: number;
-  text: string;
-};
+import type { DirEntry, Drive, FileModel } from "@/fs/types";
+import { loadDirectoryHandle, saveDirectoryHandle } from "@/fs/handleStore";
 
 const SKIP = new Set([".DS_Store"]);
 
@@ -167,3 +153,82 @@ export async function removeEntry(
   const { parent, name } = await getParentAndName(root, path);
   await parent.removeEntry(name, { recursive: true });
 }
+
+// 适配统一 Drive 接口：Chrome / Edge 通过 File System Access API 直写本机目录。
+// 作为"无本地后端时"的 fallback（仅 Chromium 系浏览器可用）。
+let rootHandle: FileSystemDirectoryHandle | null = null;
+let opened = false;
+let needsGesture = false;
+let errMsg = "";
+
+export const fsaDrive: Drive = {
+  kind: "fsa",
+  label: "本机目录（直写）",
+  persistent: false,
+  supported() {
+    return isFileSystemAccessSupported();
+  },
+  isOpen() {
+    return opened;
+  },
+  rootName() {
+    return rootHandle?.name ?? "";
+  },
+  needsGesture() {
+    return needsGesture;
+  },
+  error() {
+    return errMsg;
+  },
+  async open() {
+    errMsg = "";
+    try {
+      const handle = await pickDirectory();
+      const ok = await ensurePermission(handle);
+      if (!ok) {
+        errMsg = "没有获得读写权限。";
+        return false;
+      }
+      rootHandle = handle;
+      opened = true;
+      needsGesture = false;
+      await saveDirectoryHandle(handle);
+      return true;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return false;
+      errMsg = err instanceof Error ? err.message : "打开文件夹失败";
+      return false;
+    }
+  },
+  async resume() {
+    const handle = await loadDirectoryHandle();
+    if (!handle) return false;
+    rootHandle = handle;
+    const perm = await handle.queryPermission({ mode: "readwrite" });
+    if (perm !== "granted") {
+      needsGesture = true;
+      return false;
+    }
+    opened = true;
+    needsGesture = false;
+    return true;
+  },
+  list(path: string) {
+    return listDirectory(rootHandle!, path);
+  },
+  readFile(path: string) {
+    return readTextFile(rootHandle!, path);
+  },
+  writeFile(path: string, text: string) {
+    return writeTextFile(rootHandle!, path, text);
+  },
+  createFile(path: string) {
+    return createFile(rootHandle!, path);
+  },
+  createDirectory(path: string) {
+    return createDirectory(rootHandle!, path);
+  },
+  remove(path: string) {
+    return removeEntry(rootHandle!, path);
+  },
+};

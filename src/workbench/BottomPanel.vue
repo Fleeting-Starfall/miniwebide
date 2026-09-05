@@ -7,7 +7,7 @@
     </div>
     <div class="log app-scroll">
       <p>Lumen 输出</p>
-      <p v-if="files.root">工作区：{{ files.rootName }} · 通过 File System Access 绑定本机目录。</p>
+      <p v-if="files.open">工作区：{{ files.rootName }} · {{ files.modeLabel }}。</p>
       <p v-else>尚未绑定目录。打开文件夹后，保存会调用 createWritable() 写回磁盘。</p>
       <p>{{ store.statusMessage }}</p>
     </div>

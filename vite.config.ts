@@ -15,4 +15,13 @@ export default defineConfig({
   optimizeDeps: {
     include: ['monaco-editor'],
   },
+  server: {
+    proxy: {
+      // 开发期把 /api 转发到本地 Go 后端，避免跨域
+      '/api': {
+        target: 'http://localhost:5678',
+        changeOrigin: true,
+      },
+    },
+  },
 })

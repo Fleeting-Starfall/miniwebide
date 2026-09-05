@@ -1,0 +1,403 @@
+// Lumen 本地后端：用标准库起一个 HTTP server，托管前端静态文件并提供文件读写 API。
+// 浏览器（任意内核）连 http://localhost:<port> 即可直接读写本机目录，实现多浏览器通用。
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+const version = "0.1.0"
+const maxFileSize = 5 * 1024 * 1024 // 单文件 5MB，与前端限制保持一致
+
+var (
+	rootFlag string
+	portFlag string
+	distFlag string
+
+	root     string // 工作区根目录绝对路径
+	rootName string
+	distPath string
+)
+
+type dirEntry struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Kind string `json:"kind"` // "file" | "directory"
+}
+
+type fileModel struct {
+	Name         string `json:"name"`
+	Path         string `json:"path"`
+	Kind         string `json:"kind"`
+	Size         int64  `json:"size"`
+	LastModified int64  `json:"lastModified"`
+	Text         string `json:"text"`
+}
+
+func main() {
+	flag.StringVar(&rootFlag, "root", "", "工作区根目录绝对路径（不设则在网页里填）")
+	flag.StringVar(&portFlag, "port", "5678", "监听端口")
+	flag.StringVar(&distFlag, "dist", "../dist", "前端静态文件目录（npm run build 的产物）")
+	flag.Parse()
+
+	loadRoot()
+	var err error
+	if distPath, err = filepath.Abs(distFlag); err != nil {
+		distPath = distFlag
+	}
+	if _, err := os.Stat(distPath); err != nil {
+		log.Printf("[warn] 前端 dist 目录不存在: %s（API 仍可用，请先 npm run build）", distPath)
+	}
+
+	addr := ":" + portFlag
+	if root == "" {
+		log.Printf("Lumen 后端已启动: http://localhost%s  （尚未设置工作目录，打开网页后填入，或用 --root 启动）", addr)
+	} else {
+		log.Printf("Lumen 后端已启动: http://localhost%s  root=%s", addr, root)
+	}
+	if err := http.ListenAndServe(addr, corsMiddleware(http.HandlerFunc(rootHandler))); err != nil {
+		log.Fatalf("server error: %v", err)
+	}
+}
+
+// ---------- 工作目录管理 ----------
+
+func configPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".lumen", "root.json")
+}
+
+func loadRoot() {
+	if rootFlag != "" {
+		setRoot(rootFlag)
+		return
+	}
+	if b, err := os.ReadFile(configPath()); err == nil {
+		var v struct {
+			Root string `json:"root"`
+		}
+		if json.Unmarshal(b, &v) == nil && v.Root != "" {
+			setRoot(v.Root)
+		}
+	}
+}
+
+func setRoot(p string) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	root = abs
+	rootName = info.Name()
+}
+
+// resolve 把前端传来的相对路径解析成本机绝对路径，并防目录穿越。
+func resolve(rel string) (string, error) {
+	if root == "" {
+		return "", errors.New("尚未设置工作目录，请先 POST /api/root")
+	}
+	rel = strings.TrimPrefix(rel, "/")
+	abs := filepath.Join(root, rel)
+	if abs != root && !strings.HasPrefix(abs, root+string(os.PathSeparator)) {
+		return "", errors.New("路径超出工作目录范围")
+	}
+	return abs, nil
+}
+
+// ---------- 路由 ----------
+
+func rootHandler(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api") {
+		apiHandler(w, r)
+		return
+	}
+	serveSPA(w, r)
+}
+
+func apiHandler(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/api/meta" && r.Method == http.MethodGet:
+		handleMeta(w, r)
+	case r.URL.Path == "/api/root" && r.Method == http.MethodPost:
+		handleSetRoot(w, r)
+	case r.URL.Path == "/api/tree" && r.Method == http.MethodGet:
+		handleTree(w, r)
+	case r.URL.Path == "/api/file" && r.Method == http.MethodGet:
+		handleFileGet(w, r)
+	case r.URL.Path == "/api/file" && (r.Method == http.MethodPut || r.Method == http.MethodPost):
+		handleFileWrite(w, r)
+	case r.URL.Path == "/api/mkdir" && r.Method == http.MethodPost:
+		handleMkdir(w, r)
+	case r.URL.Path == "/api/touch" && r.Method == http.MethodPost:
+		handleTouch(w, r)
+	case r.URL.Path == "/api/file" && r.Method == http.MethodDelete:
+		handleDelete(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func handleMeta(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, map[string]any{
+		"needRoot": root == "",
+		"root":     root,
+		"rootName": rootName,
+		"version":  version,
+	})
+}
+
+func handleSetRoot(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Path == "" {
+		http.Error(w, "缺少 path", http.StatusBadRequest)
+		return
+	}
+	abs, err := filepath.Abs(body.Path)
+	if err != nil {
+		http.Error(w, "路径无效", http.StatusBadRequest)
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil || !info.IsDir() {
+		http.Error(w, "目录不存在", http.StatusBadRequest)
+		return
+	}
+	root = abs
+	rootName = info.Name()
+	// 持久化到 ~/.lumen/root.json，刷新页面后无需重填
+	if dir := filepath.Dir(configPath()); true {
+		_ = os.MkdirAll(dir, 0o755)
+		if b, err := json.Marshal(map[string]string{"root": root}); err == nil {
+			_ = os.WriteFile(configPath(), b, 0o644)
+		}
+		_ = dir
+	}
+	handleMeta(w, r)
+}
+
+func handleTree(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	out := make([]dirEntry, 0, len(entries))
+	for _, e := range entries {
+		if e.Name() == ".DS_Store" || e.Name() == "Thumbs.db" {
+			continue
+		}
+		kind := "file"
+		if e.IsDir() {
+			kind = "directory"
+		}
+		childRel := rel
+		if childRel != "" {
+			childRel += "/"
+		}
+		childRel += e.Name()
+		out = append(out, dirEntry{Name: e.Name(), Path: childRel, Kind: kind})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind == "directory"
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	writeJSON(w, out)
+}
+
+func handleFileGet(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		http.Error(w, "文件不存在", http.StatusNotFound)
+		return
+	}
+	if info.IsDir() {
+		http.Error(w, "这是一个目录", http.StatusBadRequest)
+		return
+	}
+	if info.Size() > maxFileSize {
+		http.Error(w, fmt.Sprintf("文件超过 %dMB", maxFileSize/1024/1024), http.StatusRequestEntityTooLarge)
+		return
+	}
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if isBinary(b) {
+		http.Error(w, "这是二进制文件，暂不在编辑器中打开", http.StatusUnsupportedMediaType)
+		return
+	}
+	writeJSON(w, fileModel{
+		Name:         info.Name(),
+		Path:         rel,
+		Kind:         "file",
+		Size:         info.Size(),
+		LastModified: info.ModTime().UnixMilli(),
+		Text:         string(b),
+	})
+}
+
+func handleFileWrite(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(body) > maxFileSize {
+		http.Error(w, fmt.Sprintf("文件超过 %dMB", maxFileSize/1024/1024), http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.WriteFile(abs, body, 0o644); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func handleMkdir(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func handleTouch(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.WriteFile(abs, []byte(""), 0o644); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func handleDelete(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	abs, err := resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := os.RemoveAll(abs); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ---------- 静态文件（SPA fallback） ----------
+
+func serveSPA(w http.ResponseWriter, r *http.Request) {
+	if distPath == "" {
+		http.Error(w, "前端未构建", http.StatusInternalServerError)
+		return
+	}
+	clean := filepath.Clean(r.URL.Path)
+	if clean == "/" || clean == "" {
+		clean = "/index.html"
+	}
+	candidate := filepath.Join(distPath, clean)
+	if !strings.HasPrefix(candidate, distPath) {
+		http.NotFound(w, r)
+		return
+	}
+	if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		http.ServeFile(w, r, candidate)
+		return
+	}
+	// 找不到具体文件时回退到 index.html（前端路由用 history 模式）
+	idx := filepath.Join(distPath, "index.html")
+	if _, err := os.Stat(idx); err == nil {
+		http.ServeFile(w, r, idx)
+		return
+	}
+	http.Error(w, "前端未构建，请先 npm run build", http.StatusInternalServerError)
+}
+
+// ---------- 工具 ----------
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func isBinary(b []byte) bool {
+	n := len(b)
+	if n > 8000 {
+		n = 8000
+	}
+	for i := 0; i < n; i++ {
+		if b[i] == 0 {
+			return true
+		}
+	}
+	return false
+}

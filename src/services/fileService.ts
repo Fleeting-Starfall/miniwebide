@@ -1,117 +1,157 @@
 import { reactive } from "vue";
-import type { DirEntry } from "@/fs/nativeDrive";
-import {
-  createDirectory,
-  createFile,
-  ensurePermission,
-  isFileSystemAccessSupported,
-  listDirectory,
-  pickDirectory,
-  readTextFile,
-  removeEntry,
-  writeTextFile,
-} from "@/fs/nativeDrive";
-export type { DirEntry };
-import { loadDirectoryHandle, saveDirectoryHandle } from "@/fs/handleStore";
+import type { DirEntry, Drive, FileModel } from "@/fs/types";
+import { fsaDrive } from "@/fs/nativeDrive";
+import { httpDrive, httpProbe } from "@/fs/httpDrive";
+
+// none 模式：既无本地后端、浏览器又不支持 FSA（如 Safari/Firefox 没起 lumen-server）。
+// 此时只能提示用户启动后端，不提供任何文件操作。
+const nullDrive: Drive = {
+  kind: "fsa",
+  label: "需要本地后端",
+  persistent: false,
+  supported() {
+    return false;
+  },
+  isOpen() {
+    return false;
+  },
+  rootName() {
+    return "";
+  },
+  needsGesture() {
+    return false;
+  },
+  error() {
+    return "请启动 lumen-server 本地后端（见 server/ 目录），或用支持 File System Access 的 Chrome/Edge。";
+  },
+  async open() {
+    return false;
+  },
+  async resume() {
+    return false;
+  },
+  async list() {
+    throw new Error("未连接任何存储后端");
+  },
+  async readFile() {
+    throw new Error("未连接任何存储后端");
+  },
+  async writeFile() {
+    throw new Error("未连接任何存储后端");
+  },
+  async createFile() {
+    throw new Error("未连接任何存储后端");
+  },
+  async createDirectory() {
+    throw new Error("未连接任何存储后端");
+  },
+  async remove() {
+    throw new Error("未连接任何存储后端");
+  },
+};
+
+let active: Drive = fsaDrive;
 
 export const files = reactive({
-  supported: isFileSystemAccessSupported(),
+  driveKind: "fsa" as Drive["kind"],
+  supported: fsaDrive.supported(),
+  modeLabel: fsaDrive.label,
+  persistent: fsaDrive.persistent,
   rootName: "",
-  root: null as FileSystemDirectoryHandle | null,
+  open: false,
   needsGesture: false,
   error: "",
   listing: new Map<string, DirEntry[]>(),
 });
 
-function requireRoot(): FileSystemDirectoryHandle {
-  if (!files.root) throw new Error("还没有打开文件夹");
-  return files.root;
+// 启动时探测可用的存储后端：本地 Go 后端（任意浏览器通用）> FSA（仅 Chromium）> 无。
+export async function detectDrive(): Promise<void> {
+  if (await httpProbe()) {
+    active = httpDrive;
+  } else if (fsaDrive.supported()) {
+    active = fsaDrive;
+  } else {
+    active = nullDrive;
+  }
+  files.driveKind = active.kind;
+  files.supported = active.supported();
+  files.modeLabel = active.label;
+  files.persistent = active.persistent;
+  // FSA 模式下尝试静默恢复上次授权的目录
+  if (active === fsaDrive) {
+    const ok = await fsaDrive.resume();
+    files.rootName = fsaDrive.rootName();
+    files.open = ok;
+    files.needsGesture = fsaDrive.needsGesture();
+  }
+}
+
+function syncState() {
+  files.rootName = active.rootName();
+  files.open = active.isOpen();
+  files.needsGesture = active.needsGesture();
+  files.error = active.error();
 }
 
 export async function openFolder(): Promise<boolean> {
   files.error = "";
-  if (!files.supported) {
-    files.error = "当前浏览器不支持本地目录访问，请使用 Chrome 或 Edge。";
-    return false;
-  }
-  try {
-    const handle = await pickDirectory();
-    const ok = await ensurePermission(handle);
-    if (!ok) {
-      files.error = "没有获得读写权限。";
-      return false;
-    }
-    files.root = handle;
-    files.rootName = handle.name;
-    files.needsGesture = false;
+  const ok = await active.open();
+  if (ok) {
+    syncState();
     files.listing.clear();
-    await saveDirectoryHandle(handle);
     await refreshDir("");
-    return true;
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") return false;
-    files.error = err instanceof Error ? err.message : "打开文件夹失败";
-    return false;
+  } else {
+    files.error = active.error() || "打开失败";
   }
-}
-
-export async function restoreFolder(): Promise<boolean> {
-  if (!files.supported) return false;
-  const handle = await loadDirectoryHandle();
-  if (!handle) return false;
-  files.root = handle;
-  files.rootName = handle.name;
-  const perm = await handle.queryPermission({ mode: "readwrite" });
-  if (perm !== "granted") {
-    files.needsGesture = true;
-    return false;
-  }
-  files.needsGesture = false;
-  await refreshDir("");
-  return true;
+  return ok;
 }
 
 export async function resumeFolder(): Promise<boolean> {
-  if (!files.root) return false;
-  const ok = await ensurePermission(files.root);
-  if (!ok) {
-    files.error = "权限被拒绝。";
-    return false;
+  files.error = "";
+  const ok = await active.resume();
+  if (ok) {
+    syncState();
+    files.listing.clear();
+    await refreshDir("");
+  } else {
+    files.error = active.error() || "恢复失败";
   }
-  files.needsGesture = false;
-  await refreshDir("");
-  return true;
+  return ok;
 }
 
 export async function refreshDir(path: string): Promise<DirEntry[]> {
-  const root = requireRoot();
-  const entries = await listDirectory(root, path);
+  const entries = await active.list(path);
   files.listing.set(path, entries);
   return entries;
 }
 
-export async function readFile(path: string) {
-  return readTextFile(requireRoot(), path);
+// 供搜索服务等内部调用，绕过 reactive 直接拿目录树
+export function listDir(path: string): Promise<DirEntry[]> {
+  return active.list(path);
 }
 
-export async function saveFile(path: string, text: string) {
-  await writeTextFile(requireRoot(), path, text);
+export async function readFile(path: string): Promise<FileModel> {
+  return active.readFile(path);
 }
 
-export async function addFile(path: string) {
-  await createFile(requireRoot(), path);
+export async function saveFile(path: string, text: string): Promise<void> {
+  await active.writeFile(path, text);
+}
+
+export async function addFile(path: string): Promise<void> {
+  await active.createFile(path);
   const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   await refreshDir(parent);
 }
 
-export async function addFolder(path: string) {
-  await createDirectory(requireRoot(), path);
+export async function addFolder(path: string): Promise<void> {
+  await active.createDirectory(path);
   const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   await refreshDir(parent);
 }
 
-export async function deletePath(path: string) {
-  await removeEntry(requireRoot(), path);
+export async function deletePath(path: string): Promise<void> {
+  await active.remove(path);
   const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   await refreshDir(parent);
 }

@@ -17,14 +17,14 @@
 
     <div v-if="store.activity === 'explorer'" class="body app-scroll">
       <div v-if="!files.supported" class="hint">
-        此浏览器没有 File System Access API。请用最新版 Chrome 或 Edge。这与 JupyterLite 打开本机目录是同一套接口。
+        没有可用的存储后端。请先启动 lumen-server 本地后端（见 server/ 目录），或改用支持 File System Access 的 Chrome / Edge。
       </div>
       <div v-else-if="files.needsGesture" class="hint">
         <p>找到上次的文件夹「{{ files.rootName }}」，需要你再点一次以恢复读写权限。</p>
         <button class="primary" type="button" @click="resumeFolder()">授权并打开</button>
       </div>
-      <div v-else-if="!files.root" class="hint">
-        还没有工作区。打开一个本机目录后，编辑会直接写回磁盘。
+      <div v-else-if="!files.open" class="hint">
+        还没有工作区。打开一个目录后，编辑会直接写回磁盘（{{ files.modeLabel }}）。
       </div>
       <FileTree v-else path="" />
       <p v-if="files.error" class="error">{{ files.error }}</p>
@@ -62,21 +62,21 @@ const placeholder = computed(() => {
 });
 
 async function newFile() {
-  if (!files.root) return;
+  if (!files.open) return;
   const name = window.prompt("文件名（相对工作区）", "untitled.txt");
   if (!name) return;
   await addFile(name);
 }
 
 async function newFolder() {
-  if (!files.root) return;
+  if (!files.open) return;
   const name = window.prompt("文件夹名（相对工作区）", "untitled");
   if (!name) return;
   await addFolder(name);
 }
 
 async function refresh() {
-  if (!files.root) return;
+  if (!files.open) return;
   await refreshDir("");
 }
 </script>

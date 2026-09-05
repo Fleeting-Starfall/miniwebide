@@ -1,7 +1,7 @@
 import { reactive } from "vue";
-import { files, type DirEntry } from "@/services/fileService";
+import { files, listDir, readFile } from "@/services/fileService";
+import type { DirEntry } from "@/fs/types";
 import { isProbablyText } from "@/fs/language";
-import { listDirectory, readTextFile } from "@/fs/nativeDrive";
 
 export type SearchMatch = {
   line: number;
@@ -82,7 +82,7 @@ async function walk(path: string, re: RegExp, myToken: number): Promise<void> {
   if (myToken !== token) return;
   let entries: DirEntry[] = [];
   try {
-    entries = await listDirectory(files.root!, path);
+    entries = await listDir(path);
   } catch {
     return;
   }
@@ -101,7 +101,7 @@ async function walk(path: string, re: RegExp, myToken: number): Promise<void> {
     if (!isProbablyText(entry.path)) continue;
     let text: string;
     try {
-      text = (await readTextFile(files.root!, entry.path)).text;
+      text = (await readFile(entry.path)).text;
     } catch {
       continue;
     }
@@ -144,7 +144,7 @@ export async function runSearch(): Promise<void> {
     search.inProgress = false;
     return;
   }
-  if (!files.root) {
+  if (!files.open) {
     search.error = "请先打开一个文件夹";
     search.inProgress = false;
     return;

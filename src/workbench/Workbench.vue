@@ -34,7 +34,7 @@ import SplitHandle from "@/ui/SplitHandle.vue";
 import StatusBar from "@/workbench/StatusBar.vue";
 import TitleBar from "@/workbench/TitleBar.vue";
 import { commandForKey, matchKey } from "@/services/commands";
-import { restoreFolder } from "@/services/fileService";
+import { detectDrive } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { onMounted, onUnmounted } from "vue";
 
@@ -59,7 +59,7 @@ function onKey(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener("keydown", onKey);
-  void restoreFolder();
+  void detectDrive();
 });
 
 onUnmounted(() => {
