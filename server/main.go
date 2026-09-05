@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -146,6 +147,12 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleTouch(w, r)
 	case r.URL.Path == "/api/file" && r.Method == http.MethodDelete:
 		handleDelete(w, r)
+	case r.URL.Path == "/api/git/status" && r.Method == http.MethodGet:
+		handleGitStatus(w, r)
+	case r.URL.Path == "/api/git/commit" && r.Method == http.MethodPost:
+		handleGitCommit(w, r)
+	case r.URL.Path == "/api/git/log" && r.Method == http.MethodGet:
+		handleGitLog(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -400,4 +407,102 @@ func isBinary(b []byte) bool {
 		}
 	}
 	return false
+}
+
+// ---------- Git（调用系统 git，作用于当前工作目录 root） ----------
+
+type gitFile struct {
+	Path   string `json:"path"`
+	Status string `json:"status"` // 如 M / A / D / ? / U
+}
+
+type gitCommit struct {
+	Hash    string `json:"hash"`
+	Author  string `json:"author"`
+	Date    string `json:"date"`
+	Message string `json:"message"`
+}
+
+func gitRun(args ...string) (string, error) {
+	if root == "" {
+		return "", errors.New("尚未设置工作目录")
+	}
+	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func parseBranch(line string) string {
+	s := strings.TrimPrefix(line, "## ")
+	if i := strings.Index(s, "..."); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSpace(s)
+}
+
+func handleGitStatus(w http.ResponseWriter, _ *http.Request) {
+	out, _ := gitRun("status", "--porcelain", "-b")
+	branch := ""
+	files := []gitFile{}
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "## ") {
+			branch = parseBranch(line)
+			continue
+		}
+		if len(line) < 4 {
+			continue
+		}
+		status := strings.TrimSpace(line[:2])
+		p := line[3:]
+		files = append(files, gitFile{Path: p, Status: status})
+	}
+	writeJSON(w, map[string]any{"branch": branch, "files": files, "clean": len(files) == 0})
+}
+
+func handleGitCommit(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Message) == "" {
+		http.Error(w, "缺少提交信息", http.StatusBadRequest)
+		return
+	}
+	if _, err := gitRun("add", "-A"); err != nil {
+		http.Error(w, "git add 失败: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	out, err := gitRun("commit", "-m", body.Message)
+	if err != nil {
+		if strings.Contains(out, "nothing to commit") {
+			writeJSON(w, map[string]any{"ok": false, "message": "没有可提交的改动"})
+			return
+		}
+		http.Error(w, "git commit 失败: "+strings.TrimSpace(out), http.StatusInternalServerError)
+		return
+	}
+	hashOut, _ := gitRun("rev-parse", "HEAD")
+	writeJSON(w, map[string]any{"ok": true, "hash": strings.TrimSpace(hashOut), "output": strings.TrimSpace(out)})
+}
+
+func handleGitLog(w http.ResponseWriter, _ *http.Request) {
+	out, err := gitRun("log", "--pretty=format:%H%x09%an%x09%ad%x09%s", "--date=short", "-n", "30")
+	if err != nil {
+		writeJSON(w, map[string]any{"commits": []gitCommit{}})
+		return
+	}
+	commits := []gitCommit{}
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		if len(parts) < 4 {
+			continue
+		}
+		commits = append(commits, gitCommit{Hash: parts[0], Author: parts[1], Date: parts[2], Message: parts[3]})
+	}
+	writeJSON(w, map[string]any{"commits": commits})
 }

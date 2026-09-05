@@ -103,6 +103,12 @@ export function registerWorkbenchCommands() {
     run: () => openPreview(),
   });
   registerCommand({
+    id: "workbench.view.git",
+    title: "查看源代码管理",
+    key: "Mod+Shift+G",
+    run: () => useWorkbenchStore().setActivity("git"),
+  });
+  registerCommand({
     id: "workbench.action.quickOpenHint",
     title: "打开文件（请在资源管理器中点击）",
     run: () => {

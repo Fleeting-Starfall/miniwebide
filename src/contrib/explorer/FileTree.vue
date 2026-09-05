@@ -13,6 +13,7 @@
           <Icon v-if="entry.kind === 'directory'" name="chevron" :size="12" />
         </span>
         <span class="glyph" :class="entry.kind">{{ glyph(entry) }}</span>
+        <span v-if="gitStatus(entry.path)" class="gst" :class="gitStatus(entry.path)">{{ gitStatus(entry.path) }}</span>
         <span class="label">{{ entry.name }}</span>
       </button>
       <FileTree
@@ -30,6 +31,7 @@ import Icon from "@/ui/Icon.vue";
 import { files, refreshDir } from "@/services/fileService";
 import type { DirEntry } from "@/fs/types";
 import { activePath, openPath } from "@/services/editorService";
+import { git } from "@/services/gitService";
 
 const props = defineProps<{
   path: string;
@@ -78,6 +80,10 @@ function glyph(entry: DirEntry): string {
   const ext = entry.name.includes(".") ? entry.name.split(".").pop()!.slice(0, 2) : "·";
   return ext.toUpperCase();
 }
+
+function gitStatus(p: string): string {
+  return git.statusMap.get(p) ?? "";
+}
 </script>
 
 <style scoped>
@@ -125,6 +131,37 @@ function glyph(entry: DirEntry): string {
 }
 .glyph.directory {
   width: 0;
+}
+.gst {
+  flex: none;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--text-faint);
+}
+.gst.M {
+  background: #c08a1e;
+}
+.gst.A,
+.gst.\?\? {
+  background: #1a7f37;
+}
+.gst.D {
+  background: var(--danger);
+}
+.gst.R {
+  background: #8957e5;
+}
+.gst.U {
+  background: var(--text-faint);
 }
 .label {
   overflow: hidden;
