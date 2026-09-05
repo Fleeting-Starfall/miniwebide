@@ -5,7 +5,7 @@
         class="row"
         type="button"
         :style="{ paddingLeft: `${10 + depth * 12}px` }"
-        :class="{ active: editors.activePath === entry.path }"
+        :class="{ active: activePath === entry.path }"
         @click="onClick(entry)"
         @dblclick="onClick(entry)"
       >
@@ -29,7 +29,7 @@ import { onMounted, ref, watch } from "vue";
 import Icon from "@/ui/Icon.vue";
 import { files, refreshDir } from "@/services/fileService";
 import type { DirEntry } from "@/fs/types";
-import { editors, openPath } from "@/services/editorService";
+import { activePath, openPath } from "@/services/editorService";
 
 const props = defineProps<{
   path: string;

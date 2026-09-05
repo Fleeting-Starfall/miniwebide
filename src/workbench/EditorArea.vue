@@ -1,27 +1,59 @@
 <template>
   <section class="editor">
-    <div class="tabs app-scroll">
-      <button
-        v-for="tab in editors.tabs"
-        :key="tab.path"
-        class="tab"
-        :class="{ on: tab.path === editors.activePath }"
-        type="button"
-        @click="activate(tab.path)"
-        @auxclick.prevent="onAux(tab.path, $event)"
+    <div class="groups">
+      <div
+        v-for="group in editors.groups"
+        :key="group.id"
+        class="group"
+        :class="{ on: group.id === editors.activeGroupId }"
+        @click="focusGroup(group.id)"
       >
-        <span class="dirty" :class="{ show: tab.dirty }" />
-        <span class="name">{{ tab.name }}</span>
-        <span class="x" @click.stop="closeTab(tab.path)">
-          <Icon name="close" :size="11" />
-        </span>
-      </button>
-    </div>
+        <div class="tabs app-scroll">
+          <button
+            v-for="tab in group.tabs"
+            :key="tab.path"
+            class="tab"
+            :class="{ on: tab.path === group.activePath }"
+            type="button"
+            @click.stop="activate(tab.path, group.id)"
+            @auxclick.prevent="onAux(tab.path, group.id, $event)"
+          >
+            <span class="dirty" :class="{ show: tab.dirty }" />
+            <span class="name">{{ tab.name }}</span>
+            <span class="x" @click.stop="closeTab(tab.path, group.id)">
+              <Icon name="close" :size="11" />
+            </span>
+          </button>
+          <span class="spacer" />
+          <button
+            v-if="editors.groups.length > 1"
+            class="grp-close"
+            type="button"
+            title="关闭此编辑器组"
+            @click.stop="closeGroup(group.id)"
+          >
+            <Icon name="close" :size="12" />
+          </button>
+        </div>
 
-    <div class="stage">
-      <Welcome v-if="!editors.activePath" />
-      <MonacoPane v-show="editors.activePath" />
-      <p v-if="editors.error" class="banner">{{ editors.error }}</p>
+        <div class="stage">
+          <Welcome v-if="editors.groups.length === 1 && !group.activePath" />
+          <div v-else-if="!group.activePath" class="empty-group">
+            <p>这个编辑器组是空的</p>
+            <p class="hint">从文件树点开一个文件，或按 ⌘\ 把当前文件拆到这里</p>
+          </div>
+          <MonacoPane
+            v-else
+            :key="group.id"
+            :path="group.activePath"
+            :group-id="group.id"
+            :active="group.id === editors.activeGroupId"
+          />
+          <p v-if="editors.error && group.id === editors.activeGroupId" class="banner">
+            {{ editors.error }}
+          </p>
+        </div>
+      </div>
     </div>
   </section>
 </template>
@@ -30,10 +62,16 @@
 import Icon from "@/ui/Icon.vue";
 import MonacoPane from "@/monaco/MonacoPane.vue";
 import Welcome from "@/workbench/Welcome.vue";
-import { activate, closeTab, editors } from "@/services/editorService";
+import {
+  activate,
+  closeGroup,
+  closeTab,
+  editors,
+  focusGroup,
+} from "@/services/editorService";
 
-function onAux(path: string, event: MouseEvent) {
-  if (event.button === 1) closeTab(path);
+function onAux(path: string, groupId: string, event: MouseEvent) {
+  if (event.button === 1) closeTab(path, groupId);
 }
 </script>
 
@@ -42,8 +80,25 @@ function onAux(path: string, event: MouseEvent) {
   height: 100%;
   min-width: 0;
   display: flex;
+  background: var(--bg-editor);
+}
+.groups {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
   background: var(--bg-editor);
+}
+.group + .group {
+  border-left: 1px solid var(--line-strong);
+}
+.group:not(.on) {
+  background: color-mix(in srgb, var(--bg-editor) 92%, var(--bg-app));
 }
 .tabs {
   height: 36px;
@@ -52,6 +107,9 @@ function onAux(path: string, event: MouseEvent) {
   overflow: auto hidden;
   background: var(--bg-chrome);
   border-bottom: 1px solid var(--line);
+}
+.spacer {
+  flex: 1;
 }
 .tab {
   display: flex;
@@ -100,10 +158,35 @@ function onAux(path: string, event: MouseEvent) {
   background: var(--bg-hover);
   color: var(--text);
 }
+.grp-close {
+  width: 28px;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+}
+.grp-close:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
 .stage {
   flex: 1;
   min-height: 0;
   position: relative;
+}
+.empty-group {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: var(--text-faint);
+  gap: 4px;
+}
+.empty-group p {
+  margin: 0;
+}
+.empty-group .hint {
+  font-size: 12px;
 }
 .banner {
   position: absolute;

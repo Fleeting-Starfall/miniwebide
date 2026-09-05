@@ -5,8 +5,14 @@
 <script setup lang="ts">
 import * as monaco from "monaco-editor";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { editors, getModel, revealTo, updateCursor } from "@/services/editorService";
+import { getModel, revealTo, updateCursor } from "@/services/editorService";
 import { useWorkbenchStore } from "@/stores/workbench";
+
+const props = defineProps<{
+  path: string;
+  groupId: string;
+  active: boolean;
+}>();
 
 const host = ref<HTMLElement | null>(null);
 let editor: monaco.editor.IStandaloneCodeEditor | null = null;
@@ -15,18 +21,14 @@ const store = useWorkbenchStore();
 
 function bindModel() {
   if (!editor) return;
-  const model = editors.activePath ? getModel(editors.activePath) : null;
+  const model = props.path ? getModel(props.path) : undefined;
   editor.setModel(model ?? null);
-  if (model) {
-    editor.updateOptions({ readOnly: false });
-    editor.focus();
-  }
   applyReveal();
 }
 
 function applyReveal() {
-  if (!editor || !editors.activePath) return;
-  if (revealTo.path !== editors.activePath || revealTo.line <= 0) return;
+  if (!editor || !props.path) return;
+  if (revealTo.path !== props.path || revealTo.line <= 0) return;
   const model = getModel(revealTo.path);
   if (!model) return;
   const line = Math.min(revealTo.line, model.getLineCount());
@@ -63,14 +65,28 @@ onMounted(() => {
   bindModel();
 });
 
-watch(() => editors.activePath, bindModel);
+// 切换文件：复用同一编辑器实例，仅换 model（共享 Monaco model，光标/撤销栈各自独立）。
+watch(
+  () => props.path,
+  () => bindModel(),
+);
+
+// 搜索跳转：文件已打开、模型绑定后再定位，避免异步时序错位。
 watch(
   () => revealTo.nonce,
   () => {
-    // 文件已打开、模型绑定后再定位，避免打开流程的异步时序错位。
-    if (revealTo.path === editors.activePath) applyReveal();
+    if (revealTo.path === props.path) applyReveal();
   },
 );
+
+// 仅聚焦的组抢光标，避免多实例互相抢焦点。
+watch(
+  () => props.active,
+  (isActive) => {
+    if (isActive && editor && props.path) editor.focus();
+  },
+);
+
 watch(
   () => store.theme,
   (theme) => {

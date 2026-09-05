@@ -1,6 +1,11 @@
 import { execute, registerCommand } from "@/services/commands";
 import { openFolder, resumeFolder } from "@/services/fileService";
-import { saveActive } from "@/services/editorService";
+import {
+  closeActiveTab,
+  closeGroup,
+  saveActive,
+  splitRight,
+} from "@/services/editorService";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 export function registerWorkbenchCommands() {
@@ -65,6 +70,23 @@ export function registerWorkbenchCommands() {
       const store = useWorkbenchStore();
       store.setActivity("search");
     },
+  });
+  registerCommand({
+    id: "workbench.action.splitEditorRight",
+    title: "向右拆分编辑器",
+    key: "Mod+\\",
+    run: () => splitRight(),
+  });
+  registerCommand({
+    id: "workbench.action.closeActiveEditor",
+    title: "关闭当前编辑器",
+    key: "Mod+W",
+    run: () => closeActiveTab(),
+  });
+  registerCommand({
+    id: "workbench.action.closeGroup",
+    title: "关闭编辑器组",
+    run: () => closeGroup(),
   });
   registerCommand({
     id: "workbench.action.quickOpenHint",

@@ -10,17 +10,35 @@ export type Tab = {
   dirty: boolean;
 };
 
+export type Group = {
+  id: string;
+  tabs: Tab[];
+  activePath: string;
+};
+
 const models = new Map<string, monaco.editor.ITextModel>();
 const saved = new Map<string, string>();
+let groupSeq = 0;
 
 export const editors = reactive({
-  tabs: [] as Tab[],
-  activePath: "",
+  groups: [] as Group[],
+  activeGroupId: "",
   error: "",
 });
 
-export const activeTab = computed(
-  () => editors.tabs.find((tab) => tab.path === editors.activePath) ?? null,
+function newGroupId(): string {
+  return `g${++groupSeq}`;
+}
+
+export const activeGroup = computed<Group | null>(
+  () => editors.groups.find((g) => g.id === editors.activeGroupId) ?? editors.groups[0] ?? null,
+);
+
+// 兼容旧调用点：当前聚焦组的投影。
+export const tabs = computed<Tab[]>(() => activeGroup.value?.tabs ?? []);
+export const activePath = computed<string>(() => activeGroup.value?.activePath ?? "");
+export const activeTab = computed<Tab | null>(
+  () => activeGroup.value?.tabs.find((t) => t.path === activeGroup.value?.activePath) ?? null,
 );
 
 function fileName(path: string): string {
@@ -35,28 +53,44 @@ export function getModel(path: string): monaco.editor.ITextModel | undefined {
   return models.get(path);
 }
 
-export async function openPath(path: string): Promise<void> {
+async function ensureModel(path: string): Promise<monaco.editor.ITextModel> {
+  let model = models.get(path);
+  if (!model) {
+    const file = await readFile(path);
+    model = monaco.editor.createModel(file.text, languageFromPath(path), uriFor(path));
+    models.set(path, model);
+    saved.set(path, file.text);
+    model.onDidChangeContent(() => {
+      const text = model!.getValue();
+      const base = saved.get(path);
+      for (const g of editors.groups) {
+        const tab = g.tabs.find((t) => t.path === path);
+        if (tab) tab.dirty = text !== base;
+      }
+    });
+  }
+  return model;
+}
+
+export async function openPath(path: string, groupId?: string): Promise<void> {
   editors.error = "";
   const workbench = useWorkbenchStore();
   try {
-    if (!models.has(path)) {
-      const file = await readFile(path);
-      const model = monaco.editor.createModel(
-        file.text,
-        languageFromPath(path),
-        uriFor(path),
-      );
-      models.set(path, model);
-      saved.set(path, file.text);
-      model.onDidChangeContent(() => {
-        const tab = editors.tabs.find((item) => item.path === path);
-        if (tab) tab.dirty = model.getValue() !== saved.get(path);
-      });
+    await ensureModel(path);
+    let group = groupId ? editors.groups.find((g) => g.id === groupId) : undefined;
+    if (!group) {
+      group =
+        editors.groups.find((g) => g.tabs.some((t) => t.path === path)) ?? activeGroup.value ?? undefined;
     }
-    if (!editors.tabs.some((tab) => tab.path === path)) {
-      editors.tabs.push({ path, name: fileName(path), dirty: false });
+    if (!group) {
+      group = { id: newGroupId(), tabs: [], activePath: "" };
+      editors.groups.push(group);
     }
-    editors.activePath = path;
+    if (!group.tabs.some((t) => t.path === path)) {
+      group.tabs.push({ path, name: fileName(path), dirty: false });
+    }
+    group.activePath = path;
+    editors.activeGroupId = group.id;
     workbench.languageLabel = languageFromPath(path);
     workbench.statusMessage = path;
   } catch (err) {
@@ -65,11 +99,33 @@ export async function openPath(path: string): Promise<void> {
   }
 }
 
-export function activate(path: string) {
-  if (!editors.tabs.some((tab) => tab.path === path)) return;
-  editors.activePath = path;
+export function activate(path: string, groupId?: string) {
+  let group = groupId ? editors.groups.find((g) => g.id === groupId) : undefined;
+  if (!group) group = editors.groups.find((g) => g.tabs.some((t) => t.path === path));
+  if (!group) return;
+  if (!group.tabs.some((t) => t.path === path)) return;
+  group.activePath = path;
+  editors.activeGroupId = group.id;
   useWorkbenchStore().languageLabel = languageFromPath(path);
   useWorkbenchStore().statusMessage = path;
+}
+
+export function focusGroup(id: string) {
+  if (editors.groups.some((g) => g.id === id)) editors.activeGroupId = id;
+}
+
+// 把当前聚焦组的当前文件拆到右侧新组（共享同一份 Monaco model，不重复加载）。
+export function splitRight() {
+  const src = activeGroup.value;
+  if (!src || !src.activePath) return;
+  const group: Group = {
+    id: newGroupId(),
+    tabs: src.tabs.map((t) => ({ ...t })),
+    activePath: src.activePath,
+  };
+  const idx = editors.groups.findIndex((g) => g.id === src.id);
+  editors.groups.splice(idx + 1, 0, group);
+  editors.activeGroupId = group.id;
 }
 
 // 搜索结果点击后，先打开文件再定位到匹配行。MonacoPane 监听 nonce 执行真正的滚动/选中。
@@ -85,33 +141,72 @@ export async function openAt(path: string, line: number, col: number, len = 0): 
 }
 
 export async function saveActive(): Promise<void> {
-  const path = editors.activePath;
-  if (!path) return;
+  const group = activeGroup.value;
+  if (!group || !group.activePath) return;
+  const path = group.activePath;
   const model = models.get(path);
   if (!model) return;
   const text = model.getValue();
   await saveFile(path, text);
   saved.set(path, text);
-  const tab = editors.tabs.find((item) => item.path === path);
-  if (tab) tab.dirty = false;
+  for (const g of editors.groups) {
+    const tab = g.tabs.find((t) => t.path === path);
+    if (tab) tab.dirty = false;
+  }
   useWorkbenchStore().statusMessage = `已保存 ${path}`;
 }
 
-export function closeTab(path: string) {
-  const tab = editors.tabs.find((item) => item.path === path);
-  if (tab?.dirty) {
-    const ok = window.confirm(`${tab.name} 有未保存更改，确定关闭？`);
-    if (!ok) return;
+export function closeTab(path: string, groupId?: string) {
+  const targets = groupId ? editors.groups.filter((g) => g.id === groupId) : editors.groups;
+  for (const group of targets) {
+    const index = group.tabs.findIndex((t) => t.path === path);
+    if (index < 0) continue;
+    const tab = group.tabs[index];
+    if (tab.dirty) {
+      const ok = window.confirm(`${tab.name} 有未保存更改，确定关闭？`);
+      if (!ok) return;
+    }
+    group.tabs.splice(index, 1);
+    if (group.activePath === path) {
+      const next = group.tabs[index] ?? group.tabs[index - 1] ?? null;
+      group.activePath = next?.path ?? "";
+    }
   }
-  const index = editors.tabs.findIndex((item) => item.path === path);
-  if (index < 0) return;
-  editors.tabs.splice(index, 1);
-  models.get(path)?.dispose();
-  models.delete(path);
-  saved.delete(path);
-  if (editors.activePath === path) {
-    const next = editors.tabs[index] ?? editors.tabs[index - 1] ?? null;
-    editors.activePath = next?.path ?? "";
+  const stillOpen = editors.groups.some((g) => g.tabs.some((t) => t.path === path));
+  if (!stillOpen) {
+    models.get(path)?.dispose();
+    models.delete(path);
+    saved.delete(path);
+  }
+}
+
+// 关闭当前聚焦组的当前标签（命令 ⌘W）。
+export function closeActiveTab() {
+  const group = activeGroup.value;
+  if (!group || !group.activePath) return;
+  closeTab(group.activePath, group.id);
+}
+
+export function closeGroup(id?: string) {
+  const targetId = id ?? editors.activeGroupId;
+  const idx = editors.groups.findIndex((g) => g.id === targetId);
+  if (idx < 0) return;
+  const group = editors.groups[idx];
+  for (const tab of group.tabs) {
+    const inOther = editors.groups.some(
+      (g, i) => i !== idx && g.tabs.some((t) => t.path === tab.path),
+    );
+    if (!inOther) {
+      models.get(tab.path)?.dispose();
+      models.delete(tab.path);
+      saved.delete(tab.path);
+    }
+  }
+  editors.groups.splice(idx, 1);
+  if (editors.groups.length === 0) {
+    editors.activeGroupId = "";
+  } else {
+    editors.activeGroupId = editors.groups[Math.min(idx, editors.groups.length - 1)].id;
   }
 }
 
