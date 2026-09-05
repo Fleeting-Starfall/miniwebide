@@ -42,6 +42,13 @@ type dirEntry struct {
 	Kind string `json:"kind"` // "file" | "directory"
 }
 
+// dirNode 是「打开文件夹」对话框浏览用的目录节点。
+type dirNode struct {
+	Name        string `json:"name"`
+	Path        string `json:"path"`
+	HasChildren bool   `json:"hasChildren"` // 是否含子目录，用于前端显示展开箭头
+}
+
 type fileModel struct {
 	Name         string `json:"name"`
 	Path         string `json:"path"`
@@ -143,6 +150,8 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleSetRoot(w, r)
 	case r.URL.Path == "/api/tree" && r.Method == http.MethodGet:
 		handleTree(w, r)
+	case r.URL.Path == "/api/dirs" && r.Method == http.MethodGet:
+		handleDirs(w, r)
 	case r.URL.Path == "/api/file" && r.Method == http.MethodGet:
 		handleFileGet(w, r)
 	case r.URL.Path == "/api/file" && (r.Method == http.MethodPut || r.Method == http.MethodPost):
@@ -246,6 +255,75 @@ func handleTree(w http.ResponseWriter, r *http.Request) {
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
 	writeJSON(w, out)
+}
+
+// handleDirs 供「打开文件夹」对话框逐级浏览本机目录（不依赖 root，因为此时尚未选定工作目录）。
+// 返回当前目录（base）的直接子目录列表，以及上一级目录（parent）用于「返回」导航。
+func handleDirs(w http.ResponseWriter, r *http.Request) {
+	base := r.URL.Query().Get("path")
+	if base == "" {
+		// 未指定起点时给一个安全默认：当前进程的工作目录（通常是项目根）
+		if wd, err := os.Getwd(); err == nil {
+			base = wd
+		} else {
+			base = "/"
+		}
+	}
+	abs, err := filepath.Abs(base)
+	if err != nil {
+		http.Error(w, "路径无效", http.StatusBadRequest)
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil || !info.IsDir() {
+		http.Error(w, "目录不存在或不可访问", http.StatusBadRequest)
+		return
+	}
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	showHidden := r.URL.Query().Get("hidden") == "1"
+	out := make([]dirNode, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasPrefix(name, ".") && !showHidden {
+			continue
+		}
+		child := filepath.Join(abs, name)
+		out = append(out, dirNode{Name: name, Path: child, HasChildren: dirHasSubdirs(child)})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	parent := filepath.Dir(abs)
+	writeJSON(w, map[string]any{
+		"path":   abs,
+		"parent": parent,
+		"dirs":   out,
+	})
+}
+
+// dirHasSubdirs 判断目录是否含子目录（只读一层，上限 300 个以免卡顿）。
+func dirHasSubdirs(p string) bool {
+	entries, err := os.ReadDir(p)
+	if err != nil {
+		return false
+	}
+	n := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			n++
+			if n > 300 {
+				return true
+			}
+		}
+	}
+	return n > 0
 }
 
 func handleFileGet(w http.ResponseWriter, r *http.Request) {
