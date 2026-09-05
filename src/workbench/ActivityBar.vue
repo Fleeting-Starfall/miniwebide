@@ -40,6 +40,7 @@ const store = useWorkbenchStore();
 
 const items: { id: ActivityId; icon: string; title: string }[] = [
   { id: "explorer", icon: "files", title: "资源管理器" },
+  { id: "outline", icon: "outline", title: "大纲" },
   { id: "search", icon: "search", title: "搜索" },
   { id: "git", icon: "git", title: "源代码管理" },
   { id: "extensions", icon: "extensions", title: "扩展" },

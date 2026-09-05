@@ -38,6 +38,8 @@
 
     <ExtensionsPanel v-else-if="store.activity === 'extensions'" />
 
+    <OutlinePanel v-else-if="store.activity === 'outline'" />
+
     <AiPanel v-else-if="store.activity === 'ai'" />
 
     <div v-else class="placeholder">
@@ -55,6 +57,7 @@ import SearchPanel from "@/contrib/search/SearchPanel.vue";
 import SettingsPanel from "@/workbench/SettingsPanel.vue";
 import GitPanel from "@/workbench/GitPanel.vue";
 import ExtensionsPanel from "@/workbench/ExtensionsPanel.vue";
+import OutlinePanel from "@/workbench/OutlinePanel.vue";
 import AiPanel from "@/workbench/AiPanel.vue";
 import { files, refreshDir, resumeFolder } from "@/services/fileService";
 import { beginCreate, tree } from "@/stores/treeInteractions";
@@ -68,6 +71,7 @@ const title = computed(() => {
   if (store.activity === "settings") return "设置";
   if (store.activity === "git") return "源代码管理";
   if (store.activity === "ai") return "AI 助手";
+  if (store.activity === "outline") return "大纲";
   return "扩展";
 });
 
