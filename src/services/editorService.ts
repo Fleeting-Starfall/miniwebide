@@ -1,6 +1,6 @@
 import * as monaco from "monaco-editor";
 import { computed, reactive } from "vue";
-import { languageFromPath } from "@/fs/language";
+import { languageFromPath, languageName } from "@/fs/language";
 import { readFile, saveFile } from "@/services/fileService";
 import { useProblemsStore, type Problem } from "@/stores/problems";
 import { useSettingsStore } from "@/stores/settings";
@@ -55,6 +55,14 @@ function uriFor(path: string): monaco.Uri {
 
 export function getModel(path: string): monaco.editor.ITextModel | undefined {
   return models.get(path);
+}
+
+// 切换某文件的语法语言（覆盖按扩展名推断的结果，例如把 .vue 当 HTML）。
+export function changeLanguage(path: string, langId: string): void {
+  const model = getModel(path);
+  if (!model) return;
+  monaco.editor.setModelLanguage(model, langId);
+  useWorkbenchStore().languageLabel = languageName(langId);
 }
 
 const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();

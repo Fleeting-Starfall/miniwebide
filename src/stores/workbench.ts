@@ -19,7 +19,9 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   );
   const statusMessage = ref("就绪");
   const cursorLabel = ref("Ln 1, Col 1");
+  const selectionLabel = ref("");
   const languageLabel = ref("Plain Text");
+  const languagePickerOpen = ref(false);
 
   function applyTheme(next: ThemeId) {
     theme.value = next;
@@ -40,6 +42,10 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     sidebarOpen.value = true;
   }
 
+  function openLanguagePicker() {
+    languagePickerOpen.value = true;
+  }
+
   applyTheme(theme.value);
 
   return {
@@ -53,9 +59,12 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     theme,
     statusMessage,
     cursorLabel,
+    selectionLabel,
     languageLabel,
+    languagePickerOpen,
     applyTheme,
     toggleTheme,
     setActivity,
+    openLanguagePicker,
   };
 });

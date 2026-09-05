@@ -2,7 +2,8 @@
   <ul class="tree" role="tree">
     <li v-if="tree.creating && tree.creating.parent === props.path" class="row creating">
       <span class="twist file" />
-      <span class="glyph">{{ tree.creating.kind === "directory" ? "📁" : "·" }}</span>
+      <FileIcon v-if="tree.creating.kind === 'file'" :path="tree.creating.parent + '/newfile'" />
+      <span v-else class="glyph directory">📁</span>
       <input
         class="inline"
         v-model="createName"
@@ -24,7 +25,8 @@
         <span class="twist" :class="{ open: expanded.has(entry.path), file: entry.kind === 'file' }">
           <Icon v-if="entry.kind === 'directory'" name="chevron" :size="12" />
         </span>
-        <span class="glyph" :class="entry.kind">{{ glyph(entry) }}</span>
+        <FileIcon v-if="entry.kind === 'file'" :path="entry.path" />
+        <span v-else class="glyph directory" />
         <span v-if="gitStatus(entry.path)" class="gst" :class="gitStatus(entry.path)">{{ gitStatus(entry.path) }}</span>
         <input
           v-if="isRenaming(entry)"
@@ -72,6 +74,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Icon from "@/ui/Icon.vue";
+import FileIcon from "@/ui/FileIcon.vue";
 import { files, refreshDir } from "@/services/fileService";
 import type { DirEntry } from "@/fs/types";
 import { activePath, openPath } from "@/services/editorService";
@@ -148,12 +151,6 @@ async function onClick(entry: DirEntry) {
 function onMenu(entry: DirEntry, ev: MouseEvent) {
   tree.selectedDir = entry.kind === "directory" ? entry.path : parentOf(entry.path);
   openMenu(entry, ev.clientX, ev.clientY);
-}
-
-function glyph(entry: DirEntry): string {
-  if (entry.kind === "directory") return "";
-  const ext = entry.name.includes(".") ? entry.name.split(".").pop()!.slice(0, 2) : "·";
-  return ext.toUpperCase();
 }
 
 function gitStatus(p: string): string {

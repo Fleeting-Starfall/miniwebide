@@ -22,6 +22,7 @@
     <StatusBar />
     <CommandPalette />
     <QuickOpen />
+    <LanguagePicker />
   </div>
 </template>
 
@@ -30,6 +31,7 @@ import ActivityBar from "@/workbench/ActivityBar.vue";
 import BottomPanel from "@/workbench/BottomPanel.vue";
 import CommandPalette from "@/workbench/CommandPalette.vue";
 import QuickOpen from "@/workbench/QuickOpen.vue";
+import LanguagePicker from "@/workbench/LanguagePicker.vue";
 import EditorArea from "@/workbench/EditorArea.vue";
 import Sidebar from "@/workbench/Sidebar.vue";
 import SplitHandle from "@/ui/SplitHandle.vue";

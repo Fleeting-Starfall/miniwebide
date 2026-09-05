@@ -123,6 +123,13 @@ export function registerWorkbenchCommands() {
       useWorkbenchStore().quickOpen = true;
     },
   });
+  registerCommand({
+    id: "workbench.action.editor.changeLanguageMode",
+    title: "选择语言模式",
+    run: () => {
+      useWorkbenchStore().openLanguagePicker();
+    },
+  });
 }
 
 export { execute };

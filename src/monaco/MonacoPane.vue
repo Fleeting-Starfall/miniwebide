@@ -74,13 +74,32 @@ onMounted(() => {
     minimap: { enabled: true, scale: 1 },
     smoothScrolling: true,
     cursorBlinking: "smooth",
+    cursorSmoothCaretAnimation: "on",
     renderLineHighlight: "all",
+    renderFinalNewline: "on",
+    scrollBeyondLastLine: false,
+    insertSpaces: true,
+    folding: true,
+    dragAndDrop: true,
+    colorDecorators: true,
+    fixedOverflowWidgets: true,
+    bracketPairColorization: { enabled: true },
+    guides: { bracketPairs: true, indentation: true, highlightActiveIndentation: true },
+    stickyScroll: { enabled: true },
     padding: { top: 8 },
     scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     overviewRulerLanes: 0,
   });
-  editor.onDidChangeCursorPosition((e) => {
-    updateCursor(e.position.lineNumber, e.position.column);
+  editor.onDidChangeCursorSelection((e) => {
+    const sel = e.selection;
+    if (!sel.isEmpty()) {
+      const len = editor!.getModel()?.getValueLengthInRange(sel) ?? 0;
+      store.selectionLabel = len > 0 ? `Sel ${len}` : "";
+    } else {
+      store.selectionLabel = "";
+    }
+    const pos = editor!.getPosition();
+    if (pos) updateCursor(pos.lineNumber, pos.column);
   });
   bindModel();
   applySettings();

@@ -36,6 +36,13 @@
           </button>
         </div>
 
+        <div v-if="group.activePath" class="crumbs">
+          <template v-for="(seg, i) in crumbs(group.activePath)" :key="i">
+            <span class="sep">›</span>
+            <span class="seg" :class="{ leaf: i === crumbs(group.activePath).length - 1 }">{{ seg }}</span>
+          </template>
+          <FileIcon :path="group.activePath" />
+        </div>
         <div class="stage">
           <Welcome v-if="editors.groups.length === 1 && !group.activePath" />
           <div v-else-if="!group.activePath" class="empty-group">
@@ -67,6 +74,7 @@
 
 <script setup lang="ts">
 import Icon from "@/ui/Icon.vue";
+import FileIcon from "@/ui/FileIcon.vue";
 import MonacoPane from "@/monaco/MonacoPane.vue";
 import PreviewPane from "@/workbench/PreviewPane.vue";
 import Welcome from "@/workbench/Welcome.vue";
@@ -80,6 +88,10 @@ import {
 
 function onAux(path: string, groupId: string, event: MouseEvent) {
   if (event.button === 1) closeTab(path, groupId);
+}
+
+function crumbs(path: string): string[] {
+  return path.split("/").filter(Boolean);
 }
 </script>
 
@@ -115,6 +127,32 @@ function onAux(path: string, groupId: string, event: MouseEvent) {
   overflow: auto hidden;
   background: var(--bg-chrome);
   border-bottom: 1px solid var(--line);
+}
+.crumbs {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-faint);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.crumbs .sep {
+  opacity: 0.6;
+}
+.crumbs .seg {
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+.crumbs .seg.leaf {
+  color: var(--text);
+}
+.crumbs :deep(.file-icon) {
+  margin-left: 4px;
 }
 .spacer {
   flex: 1;
