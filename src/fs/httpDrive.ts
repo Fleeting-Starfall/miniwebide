@@ -114,4 +114,12 @@ export const httpDrive: Drive = {
     const r = await fetch(`${API}/file?path=${encodeURIComponent(path)}`, { method: "DELETE" });
     if (!r.ok) throw new Error(await r.text());
   },
+  async rename(from: string, to: string): Promise<void> {
+    const r = await fetch(`${API}/rename`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to }),
+    });
+    if (!r.ok) throw new Error(await r.text());
+  },
 };

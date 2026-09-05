@@ -48,6 +48,9 @@ const nullDrive: Drive = {
   async remove() {
     throw new Error("未连接任何存储后端");
   },
+  async rename() {
+    throw new Error("未连接任何存储后端");
+  },
 };
 
 let active: Drive = fsaDrive;
@@ -154,4 +157,12 @@ export async function deletePath(path: string): Promise<void> {
   await active.remove(path);
   const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   await refreshDir(parent);
+}
+
+export async function renamePath(from: string, to: string): Promise<void> {
+  await active.rename(from, to);
+  const fromParent = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+  const toParent = to.includes("/") ? to.slice(0, to.lastIndexOf("/")) : "";
+  if (fromParent) await refreshDir(fromParent);
+  if (toParent && toParent !== fromParent) await refreshDir(toParent);
 }

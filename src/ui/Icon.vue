@@ -70,6 +70,11 @@
       <path d="M4 7h16v9H9l-4 3v-3H4z" />
       <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" />
     </template>
+    <template v-else-if="name === 'ellipsis'">
+      <circle cx="5" cy="12" r="1.3" />
+      <circle cx="12" cy="12" r="1.3" />
+      <circle cx="19" cy="12" r="1.3" />
+    </template>
   </svg>
 </template>
 

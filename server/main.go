@@ -151,6 +151,8 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleTouch(w, r)
 	case r.URL.Path == "/api/file" && r.Method == http.MethodDelete:
 		handleDelete(w, r)
+	case r.URL.Path == "/api/rename" && r.Method == http.MethodPost:
+		handleRename(w, r)
 	case r.URL.Path == "/api/git/status" && r.Method == http.MethodGet:
 		handleGitStatus(w, r)
 	case r.URL.Path == "/api/git/commit" && r.Method == http.MethodPost:
@@ -351,6 +353,32 @@ func handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := os.RemoveAll(abs); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func handleRename(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	from, err := resolve(body.From)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	to, err := resolve(body.To)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := os.Rename(from, to); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

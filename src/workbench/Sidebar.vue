@@ -56,7 +56,8 @@ import SettingsPanel from "@/workbench/SettingsPanel.vue";
 import GitPanel from "@/workbench/GitPanel.vue";
 import ExtensionsPanel from "@/workbench/ExtensionsPanel.vue";
 import AiPanel from "@/workbench/AiPanel.vue";
-import { addFile, addFolder, files, refreshDir, resumeFolder } from "@/services/fileService";
+import { files, refreshDir, resumeFolder } from "@/services/fileService";
+import { beginCreate, tree } from "@/stores/treeInteractions";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 const store = useWorkbenchStore();
@@ -76,16 +77,12 @@ const placeholder = computed(() => {
 
 async function newFile() {
   if (!files.open) return;
-  const name = window.prompt("文件名（相对工作区）", "untitled.txt");
-  if (!name) return;
-  await addFile(name);
+  beginCreate(tree.selectedDir, "file");
 }
 
 async function newFolder() {
   if (!files.open) return;
-  const name = window.prompt("文件夹名（相对工作区）", "untitled");
-  if (!name) return;
-  await addFolder(name);
+  beginCreate(tree.selectedDir, "directory");
 }
 
 async function refresh() {

@@ -39,4 +39,5 @@ export interface Drive {
   createFile(path: string): Promise<void>;
   createDirectory(path: string): Promise<void>;
   remove(path: string): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
 }

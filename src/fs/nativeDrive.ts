@@ -154,6 +154,36 @@ export async function removeEntry(
   await parent.removeEntry(name, { recursive: true });
 }
 
+// File System Access API 没有原生 move/rename，用「复制内容 + 删除源」实现。
+// 文件级直接搬运二进制；目录级递归迁移子项后删除已空的源目录。
+export async function renameEntry(
+  root: FileSystemDirectoryHandle,
+  from: string,
+  to: string,
+): Promise<void> {
+  const src = await getHandleAt(root, from);
+  if (src.kind === "file") {
+    const file = await src.getFile();
+    const buf = await file.arrayBuffer();
+    const { parent, name } = await getParentAndName(root, to);
+    const fh = await parent.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(buf);
+    await w.close();
+    const sp = await getParentAndName(root, from);
+    await sp.parent.removeEntry(sp.name);
+    return;
+  }
+  // 目录：先建目标，递归迁移所有子项，最后删掉已空的源
+  const { parent, name } = await getParentAndName(root, to);
+  await parent.getDirectoryHandle(name, { create: true });
+  for await (const [child] of src.entries()) {
+    await renameEntry(root, joinPath(from, child), joinPath(to, child));
+  }
+  const sp = await getParentAndName(root, from);
+  await sp.parent.removeEntry(sp.name);
+}
+
 // 适配统一 Drive 接口：Chrome / Edge 通过 File System Access API 直写本机目录。
 // 作为"无本地后端时"的 fallback（仅 Chromium 系浏览器可用）。
 let rootHandle: FileSystemDirectoryHandle | null = null;
@@ -230,5 +260,8 @@ export const fsaDrive: Drive = {
   },
   remove(path: string) {
     return removeEntry(rootHandle!, path);
+  },
+  rename(from: string, to: string) {
+    return renameEntry(rootHandle!, from, to);
   },
 };
