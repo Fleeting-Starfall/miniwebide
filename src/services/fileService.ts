@@ -18,6 +18,9 @@ const nullDrive: Drive = {
   rootName() {
     return "";
   },
+  rootPath() {
+    return "";
+  },
   needsGesture() {
     return false;
   },
@@ -61,6 +64,7 @@ export const files = reactive({
   modeLabel: fsaDrive.label,
   persistent: fsaDrive.persistent,
   rootName: "",
+  rootPath: "",
   open: false,
   needsGesture: false,
   error: "",
@@ -100,6 +104,7 @@ export async function detectDrive(): Promise<void> {
 
 function syncState() {
   files.rootName = active.rootName();
+  files.rootPath = active.rootPath();
   files.open = active.isOpen();
   files.needsGesture = active.needsGesture();
   files.error = active.error();

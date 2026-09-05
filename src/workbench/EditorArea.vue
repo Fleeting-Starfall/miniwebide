@@ -17,6 +17,7 @@
             type="button"
             @click.stop="activate(tab.path, group.id)"
             @auxclick.prevent="onAux(tab.path, group.id, $event)"
+            @contextmenu.prevent="onTabContext(tab.path, group.id, $event)"
           >
             <span class="dirty" :class="{ show: tab.dirty }" />
             <span class="name">{{ tab.name }}</span>
@@ -69,6 +70,19 @@
         </div>
       </div>
     </div>
+
+    <div v-if="ctx.show" class="ctx-backdrop" @click="hideCtx" @contextmenu.prevent="hideCtx" />
+    <div v-if="ctx.show" class="ctx-menu" :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
+      <button type="button" class="ctx-item" @click="closeTab(ctx.path, ctx.groupId); hideCtx()">关闭</button>
+      <button type="button" class="ctx-item" @click="closeOthers(ctx.path, ctx.groupId); hideCtx()">关闭其他</button>
+      <button type="button" class="ctx-item" @click="closeToRight(ctx.path, ctx.groupId); hideCtx()">向右关闭</button>
+      <button type="button" class="ctx-item" @click="closeToLeft(ctx.path, ctx.groupId); hideCtx()">向左关闭</button>
+      <div class="ctx-sep" />
+      <button type="button" class="ctx-item" @click="void copyPath(ctx.path, false); hideCtx()">复制路径</button>
+      <button type="button" class="ctx-item" @click="void copyPath(ctx.path, true); hideCtx()">复制相对路径</button>
+      <div class="ctx-sep" />
+      <button type="button" class="ctx-item" @click="activate(ctx.path, ctx.groupId); splitRight(); hideCtx()">向右拆分</button>
+    </div>
   </section>
 </template>
 
@@ -81,13 +95,37 @@ import Welcome from "@/workbench/Welcome.vue";
 import {
   activate,
   closeGroup,
+  closeOthers,
   closeTab,
+  closeToLeft,
+  closeToRight,
+  copyPath,
   editors,
   focusGroup,
+  splitRight,
 } from "@/services/editorService";
+import { ref } from "vue";
 
 function onAux(path: string, groupId: string, event: MouseEvent) {
   if (event.button === 1) closeTab(path, groupId);
+}
+
+// 标签右键菜单：关闭/关闭其他/向右关闭/向左关闭/复制路径/复制相对路径/向右拆分。
+const ctx = ref<{ show: boolean; x: number; y: number; path: string; groupId: string }>({
+  show: false,
+  x: 0,
+  y: 0,
+  path: "",
+  groupId: "",
+});
+
+function onTabContext(path: string, groupId: string, event: MouseEvent) {
+  event.preventDefault();
+  ctx.value = { show: true, x: event.clientX, y: event.clientY, path, groupId };
+}
+
+function hideCtx() {
+  ctx.value.show = false;
 }
 
 function crumbs(path: string): string[] {
@@ -244,5 +282,44 @@ function crumbs(path: string): string[] {
   background: var(--bg-elevated);
   border: 1px solid var(--line-strong);
   color: var(--danger);
+}
+.ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.ctx-menu {
+  position: fixed;
+  z-index: 91;
+  min-width: 168px;
+  padding: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ctx-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ctx-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.ctx-sep {
+  height: 1px;
+  margin: 3px 2px;
+  background: var(--line);
 }
 </style>

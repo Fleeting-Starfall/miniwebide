@@ -27,6 +27,7 @@ export interface Drive {
   supported(): boolean;
   isOpen(): boolean;
   rootName(): string;
+  rootPath(): string;
   needsGesture(): boolean;
   error(): string;
   // 让用户选目录 / 输入目录，返回是否成功

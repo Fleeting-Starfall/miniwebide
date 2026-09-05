@@ -3,6 +3,11 @@ import { openFolder, resumeFolder } from "@/services/fileService";
 import {
   closeActiveTab,
   closeGroup,
+  closeOthers,
+  closeToLeft,
+  closeToRight,
+  copyPath,
+  editors,
   openPreview,
   runEditorAction,
   saveActive,
@@ -225,6 +230,53 @@ export function registerWorkbenchCommands() {
   toggleSettingCommand("editor.toggle.columnSelection", "切换列选择模式", "columnSelection");
   toggleSettingCommand("editor.toggle.renderIndentGuides", "切换缩进参考线", "renderIndentGuides");
   toggleSettingCommand("editor.toggle.smoothScrolling", "切换平滑滚动", "smoothScrolling");
+
+  // --- 编辑器字号缩放（Monaco 原生动作，命令面板可检索 + 快捷键）---
+  editorCommand("editor.action.fontZoomIn", "放大编辑器字号", "editor.action.fontZoomIn", "Mod+=");
+  editorCommand("editor.action.fontZoomOut", "缩小编辑器字号", "editor.action.fontZoomOut", "Mod+-");
+  editorCommand("editor.action.fontZoomReset", "重置编辑器字号", "editor.action.fontZoomReset", "Mod+0");
+
+  // --- 针对当前激活标签的关闭 / 复制（命令面板可检索）---
+  registerCommand({
+    id: "workbench.action.closeOtherEditors",
+    title: "关闭其他编辑器",
+    run: () => {
+      const g = editors.groups.find((x) => x.id === editors.activeGroupId);
+      if (g?.activePath) closeOthers(g.activePath, g.id);
+    },
+  });
+  registerCommand({
+    id: "workbench.action.closeEditorsToTheRight",
+    title: "向右关闭编辑器",
+    run: () => {
+      const g = editors.groups.find((x) => x.id === editors.activeGroupId);
+      if (g?.activePath) closeToRight(g.activePath, g.id);
+    },
+  });
+  registerCommand({
+    id: "workbench.action.closeEditorsToTheLeft",
+    title: "向左关闭编辑器",
+    run: () => {
+      const g = editors.groups.find((x) => x.id === editors.activeGroupId);
+      if (g?.activePath) closeToLeft(g.activePath, g.id);
+    },
+  });
+  registerCommand({
+    id: "workbench.action.copyPath",
+    title: "复制当前文件路径",
+    run: () => {
+      const g = editors.groups.find((x) => x.id === editors.activeGroupId);
+      if (g?.activePath) void copyPath(g.activePath, false);
+    },
+  });
+  registerCommand({
+    id: "workbench.action.copyRelativePath",
+    title: "复制当前文件相对路径",
+    run: () => {
+      const g = editors.groups.find((x) => x.id === editors.activeGroupId);
+      if (g?.activePath) void copyPath(g.activePath, true);
+    },
+  });
 }
 
 export { execute };

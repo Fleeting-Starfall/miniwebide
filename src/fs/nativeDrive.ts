@@ -211,6 +211,10 @@ export const fsaDrive: Drive = {
   rootName() {
     return rootHandle?.name ?? "";
   },
+  rootPath() {
+    // File System Access API 不暴露绝对路径，相对路径菜单项将退化为绝对路径。
+    return "";
+  },
   needsGesture() {
     return needsGesture;
   },

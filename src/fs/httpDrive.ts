@@ -5,6 +5,7 @@ const API = "/api";
 
 let opened = false;
 let rootNameState = "";
+let rootPathState = "";
 let errMsg = "";
 
 type Meta = { needRoot: boolean; root: string; rootName: string };
@@ -39,6 +40,9 @@ export const httpDrive: Drive = {
   },
   rootName() {
     return rootNameState;
+  },
+  rootPath() {
+    return rootPathState;
   },
   needsGesture() {
     return false;
@@ -77,6 +81,7 @@ export const httpDrive: Drive = {
     opened = true;
     const m2 = await metaProbe();
     rootNameState = m2?.rootName ?? "";
+    rootPathState = m2?.root ?? "";
     return true;
   },
   async resume() {

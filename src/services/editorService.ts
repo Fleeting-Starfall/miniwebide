@@ -1,7 +1,7 @@
 import * as monaco from "monaco-editor";
 import { computed, reactive } from "vue";
 import { languageFromPath, languageName } from "@/fs/language";
-import { readFile, saveFile } from "@/services/fileService";
+import { readFile, saveFile, files } from "@/services/fileService";
 import { useProblemsStore, type Problem } from "@/stores/problems";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -264,6 +264,73 @@ export function closeActiveTab() {
   const group = activeGroup.value;
   if (!group || !group.activePath) return;
   closeTab(group.activePath, group.id);
+}
+
+// 关闭一个组内的一批标签：先统一确认未保存项（任一项取消则整体中止），
+// 再批量移除，并回收不再被任何组引用的 Monaco model。
+function closeTabsInGroup(group: Group, paths: string[]) {
+  const unique = [...new Set(paths)];
+  for (const path of unique) {
+    const tab = group.tabs.find((t) => t.path === path);
+    if (tab?.dirty && !window.confirm(`${tab.name} 有未保存更改，确定关闭？`)) return;
+  }
+  for (const path of unique) {
+    const index = group.tabs.findIndex((t) => t.path === path);
+    if (index < 0) continue;
+    group.tabs.splice(index, 1);
+    if (group.activePath === path) {
+      const next = group.tabs[index] ?? group.tabs[index - 1] ?? null;
+      group.activePath = next?.path ?? "";
+    }
+  }
+  const stillOpen = new Set<string>();
+  for (const g of editors.groups) for (const t of g.tabs) stillOpen.add(t.path);
+  for (const path of unique) {
+    if (!stillOpen.has(path)) {
+      models.get(path)?.dispose();
+      models.delete(path);
+      saved.delete(path);
+    }
+  }
+}
+
+// 关闭组内除 path 外的所有标签。
+export function closeOthers(path: string, groupId?: string) {
+  const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
+  if (!group) return;
+  closeTabsInGroup(group, group.tabs.filter((t) => t.path !== path).map((t) => t.path));
+}
+
+// 关闭 path 右侧（索引更大）的所有标签。
+export function closeToRight(path: string, groupId?: string) {
+  const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
+  if (!group) return;
+  const idx = group.tabs.findIndex((t) => t.path === path);
+  if (idx < 0) return;
+  closeTabsInGroup(group, group.tabs.slice(idx + 1).map((t) => t.path));
+}
+
+// 关闭 path 左侧（索引更小）的所有标签。
+export function closeToLeft(path: string, groupId?: string) {
+  const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
+  if (!group) return;
+  const idx = group.tabs.findIndex((t) => t.path === path);
+  if (idx < 0) return;
+  closeTabsInGroup(group, group.tabs.slice(0, idx).map((t) => t.path));
+}
+
+// 把文件路径写入剪贴板；relative=true 时复制相对工作目录的路径（无 root 时退化为绝对路径）。
+export async function copyPath(path: string, relative = false): Promise<void> {
+  let text = path;
+  if (relative && files.rootPath && path.startsWith(files.rootPath)) {
+    text = path.slice(files.rootPath.length).replace(/^\/+/, "");
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    useWorkbenchStore().statusMessage = relative ? `已复制相对路径：${text}` : `已复制路径：${text}`;
+  } catch {
+    useWorkbenchStore().statusMessage = "复制失败（剪贴板不可用）";
+  }
 }
 
 export function closeGroup(id?: string) {
