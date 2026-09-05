@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -203,12 +204,9 @@ func handleSetRoot(w http.ResponseWriter, r *http.Request) {
 	root = abs
 	rootName = info.Name()
 	// 持久化到 ~/.lumen/root.json，刷新页面后无需重填
-	if dir := filepath.Dir(configPath()); true {
-		_ = os.MkdirAll(dir, 0o755)
-		if b, err := json.Marshal(map[string]string{"root": root}); err == nil {
-			_ = os.WriteFile(configPath(), b, 0o644)
-		}
-		_ = dir
+	_ = os.MkdirAll(filepath.Dir(configPath()), 0o755)
+	if b, err := json.Marshal(map[string]string{"root": root}); err == nil {
+		_ = os.WriteFile(configPath(), b, 0o644)
 	}
 	handleMeta(w, r)
 }
@@ -309,7 +307,14 @@ func handleFileWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := os.WriteFile(abs, body, 0o644); err != nil {
+	// 先写临时文件再原子 rename，避免写失败把原文件截成空/损坏。
+	tmp := abs + ".lumen.tmp"
+	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.Rename(tmp, abs); err != nil {
+		_ = os.Remove(tmp)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -676,7 +681,10 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true})
 		return
 	}
-	c := exec.Command("sh", "-c", cmd)
+	// 命令最长跑 10 分钟，超时杀掉，避免长命令永久阻塞 handler goroutine。
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	c := exec.CommandContext(ctx, "sh", "-c", cmd)
 	c.Dir = root
 	c.Env = append(os.Environ(), "PWD="+root)
 	stdout, err := c.StdoutPipe()

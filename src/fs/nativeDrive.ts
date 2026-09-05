@@ -170,6 +170,13 @@ export async function renameEntry(
     const w = await fh.createWritable();
     await w.write(buf);
     await w.close();
+    // 校验目标已写完且与源大小一致，再删源；避免写失败把源文件弄丢。
+    const written = await (await parent.getFileHandle(name)).getFile();
+    if (written.size !== file.size) {
+      throw new Error(
+        `重命名失败：目标文件大小不符（${written.size} != ${file.size}），已保留源文件`,
+      );
+    }
     const sp = await getParentAndName(root, from);
     await sp.parent.removeEntry(sp.name);
     return;
