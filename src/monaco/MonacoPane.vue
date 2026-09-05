@@ -5,7 +5,13 @@
 <script setup lang="ts">
 import * as monaco from "monaco-editor";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { getModel, revealTo, updateCursor } from "@/services/editorService";
+import {
+  getModel,
+  registerEditorInstance,
+  revealTo,
+  unregisterEditorInstance,
+  updateCursor,
+} from "@/services/editorService";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -78,6 +84,7 @@ onMounted(() => {
   });
   bindModel();
   applySettings();
+  registerEditorInstance(props.groupId, editor);
 });
 
 // 切换文件：复用同一编辑器实例，仅换 model（共享 Monaco model，光标/撤销栈各自独立）。
@@ -112,6 +119,7 @@ watch(
 watch(settings, applySettings, { deep: true });
 
 onBeforeUnmount(() => {
+  unregisterEditorInstance(props.groupId);
   editor?.dispose();
   editor = null;
 });

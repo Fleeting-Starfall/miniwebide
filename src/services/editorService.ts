@@ -21,6 +21,7 @@ export type Group = {
 
 const models = new Map<string, monaco.editor.ITextModel>();
 const saved = new Map<string, string>();
+const editorInstances = new Map<string, monaco.editor.IStandaloneCodeEditor>();
 let groupSeq = 0;
 
 export const editors = reactive({
@@ -264,6 +265,20 @@ export function closeGroup(id?: string) {
 
 export function updateCursor(line: number, column: number) {
   useWorkbenchStore().cursorLabel = `Ln ${line}, Col ${column}`;
+}
+
+// 编辑器实例注册表：供扩展在光标处插入文本等操作。
+export function registerEditorInstance(groupId: string, editor: monaco.editor.IStandaloneCodeEditor) {
+  editorInstances.set(groupId, editor);
+}
+
+export function unregisterEditorInstance(groupId: string) {
+  editorInstances.delete(groupId);
+}
+
+export function getActiveEditor(): monaco.editor.IStandaloneCodeEditor | undefined {
+  const id = editors.activeGroupId;
+  return editorInstances.get(id);
 }
 
 // 聚合所有打开文件的 Monaco 诊断（JSON / TS / 语言服务标记）到问题面板。

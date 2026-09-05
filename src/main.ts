@@ -3,10 +3,12 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import { registerWorkbenchCommands } from "./contrib/registerCommands";
 import { defineEditorThemes, setupTypeScript } from "./monaco/setup";
+import { initExtensions } from "./services/extensionRegistry";
 import "./style.css";
 
 defineEditorThemes();
 setupTypeScript();
+initExtensions();
 registerWorkbenchCommands();
 
 const app = createApp(App);

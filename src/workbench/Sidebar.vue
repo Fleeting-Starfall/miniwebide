@@ -36,6 +36,8 @@
 
     <GitPanel v-else-if="store.activity === 'git'" />
 
+    <ExtensionsPanel v-else-if="store.activity === 'extensions'" />
+
     <div v-else class="placeholder">
       <p class="kicker">{{ title }}</p>
       <p>{{ placeholder }}</p>
@@ -50,6 +52,7 @@ import FileTree from "@/contrib/explorer/FileTree.vue";
 import SearchPanel from "@/contrib/search/SearchPanel.vue";
 import SettingsPanel from "@/workbench/SettingsPanel.vue";
 import GitPanel from "@/workbench/GitPanel.vue";
+import ExtensionsPanel from "@/workbench/ExtensionsPanel.vue";
 import { addFile, addFolder, files, refreshDir, resumeFolder } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -64,7 +67,6 @@ const title = computed(() => {
 });
 
 const placeholder = computed(() => {
-  if (store.activity === "extensions") return "扩展宿主还没做。侧栏先占位，避免以后拆工作台。";
   return "";
 });
 
