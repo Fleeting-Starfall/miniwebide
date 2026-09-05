@@ -109,10 +109,11 @@ export function registerWorkbenchCommands() {
     run: () => useWorkbenchStore().setActivity("git"),
   });
   registerCommand({
-    id: "workbench.action.quickOpenHint",
-    title: "打开文件（请在资源管理器中点击）",
+    id: "workbench.action.quickOpen",
+    title: "转到文件",
+    key: "Mod+P",
     run: () => {
-      useWorkbenchStore().statusMessage = "从左侧文件树打开文件";
+      useWorkbenchStore().quickOpen = true;
     },
   });
 }

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -165,6 +166,8 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleTermInput(w, r)
 	case r.URL.Path == "/api/ai/chat" && r.Method == http.MethodPost:
 		handleAIChat(w, r)
+	case r.URL.Path == "/api/search/files" && r.Method == http.MethodGet:
+		handleFileSearch(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -383,6 +386,42 @@ func handleRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+type fileHit struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
+}
+
+var fileSearchLimit = errors.New("limit")
+
+func handleFileSearch(w http.ResponseWriter, r *http.Request) {
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	var results []fileHit
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if name == "node_modules" || name == ".git" || name == ".DS_Store" || name == "dist" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if name == ".DS_Store" {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		if q == "" || strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(rel), q) {
+			results = append(results, fileHit{Path: rel, Name: name})
+			if len(results) >= 300 {
+				return fileSearchLimit
+			}
+		}
+		return nil
+	})
+	writeJSON(w, map[string]any{"files": results})
 }
 
 // ---------- 静态文件（SPA fallback） ----------
