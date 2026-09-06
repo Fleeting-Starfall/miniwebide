@@ -83,6 +83,33 @@
       <path d="m7 9 3 3-3 3" />
       <path d="M13 15h4" />
     </template>
+    <template v-else-if="name === 'debug'">
+      <rect x="7" y="7" width="10" height="10" rx="5" />
+      <path d="M12 4v3M12 17v3M4 12h3M17 12h3" />
+      <circle cx="12" cy="12" r="1.6" />
+    </template>
+    <template v-else-if="name === 'play'">
+      <path d="M7 5v14l11-7z" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'pause-glyph'">
+      <rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none" />
+      <rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none" />
+    </template>
+    <template v-else-if="name === 'step-over'">
+      <path d="M5 12h9" />
+      <path d="m11 8 4 4-4 4" />
+      <path d="M18 5v14" />
+    </template>
+    <template v-else-if="name === 'step-in'">
+      <path d="M6 12h8" />
+      <path d="m10 8 4 4-4 4" />
+      <path d="M16 6l4 6-4 6" />
+    </template>
+    <template v-else-if="name === 'step-out'">
+      <path d="M6 6l4 6-4 6" />
+      <path d="M10 12h8" />
+      <path d="m14 8 4 4-4 4" />
+    </template>
   </svg>
 </template>
 

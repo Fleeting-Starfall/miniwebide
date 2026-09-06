@@ -32,6 +32,7 @@ var (
 	distFlag string
 
 	root     string // 工作区根目录绝对路径
+	rootReal string // root 解析符号链接后的规范路径（macOS /tmp -> /private/tmp 等）
 	rootName string
 	distPath string
 )
@@ -116,6 +117,12 @@ func setRoot(p string) {
 		return
 	}
 	root = abs
+	// 解析符号链接得到规范路径，便于与调试器（dlv）返回的真实文件路径对齐。
+	if real, rerr := filepath.EvalSymlinks(abs); rerr == nil {
+		rootReal = real
+	} else {
+		rootReal = abs
+	}
 	rootName = info.Name()
 }
 
@@ -198,6 +205,16 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleLSPNotify(w, r)
 	case r.URL.Path == "/api/lsp/diagnostics" && r.Method == http.MethodGet:
 		handleLSPDiagnostics(w, r)
+	case r.URL.Path == "/api/debug/start" && r.Method == http.MethodPost:
+		handleDebugStart(w, r)
+	case r.URL.Path == "/api/debug/stop" && r.Method == http.MethodPost:
+		handleDebugStop(w, r)
+	case r.URL.Path == "/api/debug/request" && r.Method == http.MethodPost:
+		handleDebugRequest(w, r)
+	case r.URL.Path == "/api/debug/events" && r.Method == http.MethodGet:
+		handleDebugEvents(w, r)
+	case r.URL.Path == "/api/debug/status" && r.Method == http.MethodGet:
+		handleDebugStatus(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -207,6 +224,7 @@ func handleMeta(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{
 		"needRoot": root == "",
 		"root":     root,
+		"rootReal": rootReal,
 		"rootName": rootName,
 		"version":  version,
 	})

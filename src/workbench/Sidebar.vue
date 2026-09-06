@@ -42,6 +42,8 @@
 
     <AiPanel v-else-if="store.activity === 'ai'" />
 
+    <DebugPanel v-else-if="store.activity === 'debug'" />
+
     <div v-else class="placeholder">
       <p class="kicker">{{ title }}</p>
       <p>{{ placeholder }}</p>
@@ -59,6 +61,7 @@ import GitPanel from "@/workbench/GitPanel.vue";
 import ExtensionsPanel from "@/workbench/ExtensionsPanel.vue";
 import OutlinePanel from "@/workbench/OutlinePanel.vue";
 import AiPanel from "@/workbench/AiPanel.vue";
+import DebugPanel from "@/workbench/DebugPanel.vue";
 import { files, refreshDir, resumeFolder } from "@/services/fileService";
 import { beginCreate, tree } from "@/stores/treeInteractions";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -72,6 +75,7 @@ const title = computed(() => {
   if (store.activity === "git") return "源代码管理";
   if (store.activity === "ai") return "AI 助手";
   if (store.activity === "outline") return "大纲";
+  if (store.activity === "debug") return "运行和调试";
   return "扩展";
 });
 

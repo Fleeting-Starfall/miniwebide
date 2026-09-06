@@ -17,6 +17,19 @@ import {
 } from "@/services/editorService";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
+import {
+  startDebug,
+  stopDebug,
+  continueRun,
+  pause,
+  stepOver,
+  stepIn,
+  stepOut,
+  toggleBreakpoint,
+  debug,
+} from "@/services/debugService";
+import { getActiveEditor } from "@/services/editorService";
+import { files } from "@/services/fileService";
 
 // 编辑器动作命令：在聚焦编辑器上执行一个 Monaco 内置动作。
 // 仅绑定不与 Monaco 原生快捷键冲突的组合键；其余动作可在命令面板检索执行。
@@ -287,6 +300,66 @@ export function registerWorkbenchCommands() {
     run: () => {
       const g = editors.groups.find((x) => x.id === editors.activeGroupId);
       if (g?.activePath) void copyPath(g.activePath, true);
+    },
+  });
+
+  // --- 调试（运行和调试）---
+  registerCommand({
+    id: "workbench.action.debug.start",
+    title: "启动调试",
+    key: "F5",
+    run: () => {
+      useWorkbenchStore().setActivity("debug");
+      void startDebug();
+    },
+  });
+  registerCommand({
+    id: "workbench.action.debug.stop",
+    title: "停止调试",
+    key: "Shift+F5",
+    run: () => void stopDebug(),
+  });
+  registerCommand({
+    id: "workbench.action.debug.continue",
+    title: "继续 (F5)",
+    run: () => void continueRun(),
+  });
+  registerCommand({
+    id: "workbench.action.debug.pause",
+    title: "暂停",
+    run: () => void pause(),
+  });
+  registerCommand({
+    id: "workbench.action.debug.stepOver",
+    title: "单步跳过",
+    key: "F10",
+    run: () => void stepOver(),
+  });
+  registerCommand({
+    id: "workbench.action.debug.stepIn",
+    title: "单步进入",
+    key: "F11",
+    run: () => void stepIn(),
+  });
+  registerCommand({
+    id: "workbench.action.debug.stepOut",
+    title: "单步退出",
+    key: "Shift+F11",
+    run: () => void stepOut(),
+  });
+  registerCommand({
+    id: "editor.debug.toggleBreakpoint",
+    title: "切换断点（当前行）",
+    key: "F9",
+    run: () => {
+      const editor = getActiveEditor();
+      const g = editors.groups.find((x) => x.id === editors.activeGroupId);
+      const path = g?.activePath;
+      if (!editor || !path) return;
+      const line = editor.getPosition()?.lineNumber;
+      if (!line) return;
+      const root = debug.rootReal || files.rootPath || "";
+      void toggleBreakpoint(root + path, line);
     },
   });
 }

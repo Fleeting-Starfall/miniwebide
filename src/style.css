@@ -100,3 +100,22 @@ button:disabled {
 .lumen-overlay {
   animation: lumen-fade-in 120ms ease;
 }
+
+/* ---------- 调试：断点红点 + 当前执行行 ---------- */
+.lumen-bp::before {
+  content: "";
+  display: block;
+  width: 9px;
+  height: 9px;
+  margin: 3px auto 0;
+  border-radius: 99px;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 25%, transparent);
+}
+.lumen-exec-line {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+html[data-theme="day"] .lumen-exec-line,
+html[data-theme="light"] .lumen-exec-line {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}

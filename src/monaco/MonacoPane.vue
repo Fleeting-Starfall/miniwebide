@@ -12,6 +12,7 @@ import {
   unregisterEditorInstance,
   updateCursor,
 } from "@/services/editorService";
+import { attachDebug } from "@/monaco/debugBridge";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 
@@ -115,6 +116,7 @@ onMounted(() => {
   bindModel();
   applySettings();
   registerEditorInstance(props.groupId, editor);
+  attachDebug(editor);
 });
 
 // 切换文件：复用同一编辑器实例，仅换 model（共享 Monaco model，光标/撤销栈各自独立）。

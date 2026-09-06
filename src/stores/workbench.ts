@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-export type ActivityId = "explorer" | "outline" | "search" | "git" | "extensions" | "ai" | "settings";
+export type ActivityId = "explorer" | "outline" | "search" | "git" | "extensions" | "ai" | "debug" | "settings";
 export type ThemeId = "night" | "day" | "light" | "system";
 
 const THEME_KEY = "lumen.theme";
