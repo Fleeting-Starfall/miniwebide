@@ -1,18 +1,24 @@
 <template>
   <div class="outline app-scroll">
     <p v-if="!activePath" class="hint">打开一个文件后，这里会显示它的结构。</p>
-    <p v-else-if="!isMd" class="hint">当前文件不是 Markdown，没有可显示的大纲。</p>
-    <p v-else-if="items.length === 0" class="hint">这篇 Markdown 还没有标题。</p>
+    <p v-else-if="loading" class="hint">正在向语言服务器请求符号…</p>
+    <p v-else-if="isMd && items.length === 0" class="hint">这篇 Markdown 还没有标题。</p>
+    <p v-else-if="!isMd && !server" class="hint">
+      当前语言（{{ extLabel }}）未安装语言服务器，<br />无法显示代码大纲。可在「设置 → 语言服务器」查看可用列表。
+    </p>
+    <p v-else-if="!isMd && server && items.length === 0" class="hint">该文件暂无可导出的符号。</p>
     <ul v-else class="list">
       <li
-        v-for="item in items"
-        :key="item.line"
+        v-for="(item, i) in items"
+        :key="i"
         class="row"
-        :style="{ paddingLeft: 10 + (item.level - 1) * 14 + 'px' }"
+        :style="{ paddingLeft: 10 + item.depth * 14 + 'px' }"
+        :title="item.detail ? item.name + '  ' + item.detail : item.name"
         @click="jump(item)"
       >
-        <span class="h" :class="'h' + item.level">{{ item.level }}</span>
-        <span class="t">{{ item.title }}</span>
+        <span class="g" :class="glyph(item.kind).c">{{ glyph(item.kind).g }}</span>
+        <span class="t">{{ item.name }}</span>
+        <span v-if="item.detail" class="d">{{ item.detail }}</span>
       </li>
     </ul>
   </div>
@@ -23,48 +29,149 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { activePath, getModel, openAt } from "@/services/editorService";
 import { parseMarkdownOutline, type OutlineItem } from "@/services/outline";
 import { debounce } from "@/services/debounce";
+import {
+  ensureLspServer,
+  lspServerForPath,
+  lspRequest,
+  type LspServerInfo,
+} from "@/services/lspService";
 
-const items = ref<OutlineItem[]>([]);
+const mdItems = ref<OutlineItem[]>([]);
+const codeItems = ref<Row[]>([]);
+const loading = ref(false);
+
 const isMd = computed(() => /\.md$/i.test(activePath.value));
+const extLabel = computed(() => {
+  const m = activePath.value.match(/\.[^./\\]+$/);
+  return m ? m[0] : "未知";
+});
+const server = computed<LspServerInfo | undefined>(() =>
+  activePath.value ? lspServerForPath(activePath.value) : undefined,
+);
 
-function refresh() {
+// 统一成带层级的扁平项（Markdown 无类型，kind=0）。
+type Row = { name: string; kind: number; line: number; depth: number; detail?: string };
+const items = computed<Row[]>(() =>
+  isMd.value
+    ? mdItems.value.map((o) => ({ name: o.title, kind: 0, line: o.line, depth: 0 }))
+    : codeItems.value,
+);
+
+function uriForPath(path: string): string {
+  return path.startsWith("/") ? `file://${path}` : `file:///${path}`;
+}
+
+function convertSymbols(raw: any[]): Row[] {
+  const out: Row[] = [];
+  const walk = (nodes: any[], depth: number) => {
+    for (const n of nodes ?? []) {
+      const sel = n.selectionRange ?? n.location?.range ?? n.range;
+      out.push({
+        name: String(n.name ?? ""),
+        kind: Number(n.kind ?? 0),
+        // LSP 行号为 0-based，Monaco 跳转用 1-based。
+        line: (sel?.start?.line ?? 0) + 1,
+        depth,
+        detail: n.detail ? String(n.detail) : undefined,
+      });
+      if (Array.isArray(n.children) && n.children.length) walk(n.children, depth + 1);
+    }
+  };
+  walk(raw, 0);
+  return out;
+}
+
+async function refreshCode() {
   const p = activePath.value;
-  if (!p || !/\.md$/i.test(p)) {
-    items.value = [];
+  const info = server.value;
+  if (!p || isMd.value || !info) {
+    codeItems.value = [];
+    return;
+  }
+  loading.value = true;
+  try {
+    const ok = await ensureLspServer(info.language);
+    if (!ok) {
+      codeItems.value = [];
+      return;
+    }
+    const res = await lspRequest<any[]>(info.language, "textDocument/documentSymbol", {
+      textDocument: { uri: uriForPath(p) },
+    });
+    codeItems.value = Array.isArray(res) ? convertSymbols(res) : [];
+  } catch {
+    codeItems.value = [];
+  } finally {
+    loading.value = false;
+  }
+}
+
+function refreshMd() {
+  const p = activePath.value;
+  if (!p || !isMd.value) {
+    mdItems.value = [];
     return;
   }
   const model = getModel(p);
-  items.value = model ? parseMarkdownOutline(model.getValue()) : [];
+  mdItems.value = model ? parseMarkdownOutline(model.getValue()) : [];
 }
 
-// 内容变化防抖刷新（与预览同源的节流工具）。
-const debouncedRefresh = debounce(refresh, 200);
+const debouncedCode = debounce(refreshCode, 400);
+const debouncedMd = debounce(refreshMd, 200);
 
 let listener: { dispose(): void } | undefined;
 
 function attach() {
   listener?.dispose();
   listener = undefined;
-  debouncedRefresh.cancel();
+  debouncedCode.cancel();
+  debouncedMd.cancel();
   const p = activePath.value;
-  if (p && /\.md$/i.test(p)) {
+  if (!p) return;
+  if (isMd.value) {
     const model = getModel(p);
-    if (model) {
-      listener = model.onDidChangeContent(debouncedRefresh);
-    }
+    if (model) listener = model.onDidChangeContent(debouncedMd);
+    refreshMd();
+  } else {
+    const model = getModel(p);
+    if (model) listener = model.onDidChangeContent(debouncedCode);
+    void refreshCode();
   }
-  refresh();
 }
 
-function jump(item: OutlineItem) {
+function jump(item: Row) {
   const p = activePath.value;
   if (p) void openAt(p, item.line, 1);
+}
+
+// LSP SymbolKind → 字形 + 颜色类（1-based 枚举）。
+const KIND: Record<number, { g: string; c: string }> = {
+  5: { g: "C", c: "k-class" },
+  6: { g: "ƒ", c: "k-method" },
+  7: { g: "●", c: "k-prop" },
+  8: { g: "◇", c: "k-field" },
+  9: { g: "C", c: "k-ctor" },
+  10: { g: "E", c: "k-enum" },
+  11: { g: "I", c: "k-iface" },
+  12: { g: "ƒ", c: "k-func" },
+  13: { g: "v", c: "k-var" },
+  14: { g: "K", c: "k-const" },
+  23: { g: "S", c: "k-struct" },
+  26: { g: "T", c: "k-type" },
+  2: { g: "M", c: "k-module" },
+  3: { g: "N", c: "k-ns" },
+  4: { g: "P", c: "k-pkg" },
+  1: { g: "F", c: "k-file" },
+};
+function glyph(kind: number): { g: string; c: string } {
+  return KIND[kind] ?? { g: "·", c: "k-default" };
 }
 
 onMounted(attach);
 watch(activePath, attach);
 onBeforeUnmount(() => {
-  debouncedRefresh.cancel();
+  debouncedCode.cancel();
+  debouncedMd.cancel();
   listener?.dispose();
 });
 </script>
@@ -98,20 +205,62 @@ onBeforeUnmount(() => {
 .row:hover {
   background: var(--bg-hover);
 }
-.h {
+.g {
   flex: none;
-  width: 14px;
+  width: 16px;
   text-align: center;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-faint);
-  border-radius: 3px;
-  background: var(--bg-active);
 }
 .t {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.d {
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.k-file {
+  color: #9aa0a6;
+}
+.k-module,
+.k-ns,
+.k-pkg {
+  color: #c586c0;
+}
+.k-class,
+.k-iface,
+.k-enum,
+.k-struct {
+  color: #4ec9b0;
+}
+.k-method,
+.k-func,
+.k-ctor {
+  color: #dcdcaa;
+}
+.k-prop,
+.k-field {
+  color: #79c0ff;
+}
+.k-var {
+  color: #c96442;
+}
+.k-const {
+  color: #f0a868;
+}
+.k-type {
+  color: #4ec9b0;
+}
+.k-default {
+  color: var(--text-faint);
 }
 </style>

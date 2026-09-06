@@ -124,6 +124,29 @@
       </div>
     </section>
 
+    <section class="group">
+      <h3>语言服务器（LSP）</h3>
+      <p class="hint">
+        Lumen 通过 Language Server Protocol 接入真实语言服务，提供跨语言的诊断、悬停、补全、跳转定义、重命名与符号大纲。
+        TypeScript / JavaScript 由 Monaco 内置服务提供，不在此列。
+      </p>
+      <div v-for="srv in lsp.servers" :key="srv.language" class="row lsp-row">
+        <label :title="srv.path || ''">{{ srv.label }}</label>
+        <span v-if="!srv.available" class="lsp-tag off">未安装</span>
+        <span v-else-if="srv.running" class="lsp-tag on">运行中</span>
+        <span v-else class="lsp-tag ready">已安装</span>
+      </div>
+      <div class="row">
+        <label />
+        <button class="ghost" type="button" @click="reload">重新检测</button>
+      </div>
+      <p v-if="lsp.error" class="hint warn">{{ lsp.error }}</p>
+      <p v-else-if="!lsp.servers.some((x) => x.available)" class="hint">
+        本机未检测到任何语言服务器。安装后点击「重新检测」即可启用，例如：
+        <code>go install golang.org/x/tools/gopls@latest</code>
+      </p>
+    </section>
+
     <p class="foot">设置保存在本机浏览器（localStorage），不随工作区。</p>
   </div>
 </template>
@@ -131,9 +154,14 @@
 <script setup lang="ts">
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { lsp, refreshLspServers } from "@/services/lspService";
 
 const store = useWorkbenchStore();
 const s = useSettingsStore().settings;
+
+function reload() {
+  void refreshLspServers();
+}
 
 const monoIBM = '"IBM Plex Mono", "Source Han Mono SC", ui-monospace, monospace';
 const monoSys = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -250,5 +278,46 @@ const sansSys = 'system-ui, -apple-system, "Segoe UI", "Source Han Sans SC", san
   margin: 8px 0 0;
   font-size: 11px;
   color: var(--text-faint);
+}
+.lsp-row {
+  margin-top: 6px;
+}
+.lsp-row label {
+  cursor: help;
+}
+.lsp-tag {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  color: var(--text-faint);
+}
+.lsp-tag.on {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--success, #2e9e5b) 18%, transparent);
+  color: var(--success, #2e9e5b);
+}
+.lsp-tag.ready {
+  color: var(--text-muted);
+}
+.lsp-tag.off {
+  opacity: 0.65;
+}
+.hint.warn {
+  color: var(--danger);
+}
+.ghost {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ghost:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 </style>
