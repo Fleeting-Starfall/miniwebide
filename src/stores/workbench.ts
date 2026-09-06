@@ -18,6 +18,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const activity = ref<ActivityId>("explorer");
   const sidebarOpen = ref(true);
   const panelOpen = ref(true);
+  const panelTab = ref<"output" | "problems" | "debug" | "terminal">("output");
   const sidebarWidth = ref(260);
   const panelHeight = ref(160);
   const commandOpen = ref(false);
@@ -75,6 +76,12 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     languagePickerOpen.value = true;
   }
 
+  // 打开底部面板并切到指定页签（如点击状态栏问题计数跳到问题面板）。
+  function openPanel(tab: "output" | "problems" | "debug" | "terminal") {
+    panelTab.value = tab;
+    panelOpen.value = true;
+  }
+
   applyTheme(theme.value);
 
   return {
@@ -98,6 +105,8 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     toggleTheme,
     setActivity,
     openLanguagePicker,
+    openPanel,
     toggleZen,
+    panelTab,
   };
 });

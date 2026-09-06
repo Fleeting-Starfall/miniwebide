@@ -71,7 +71,7 @@ const debugTitle = computed(() =>
 );
 
 function gotoProblems() {
-  store.setActivity("git");
+  store.openPanel("problems");
 }
 </script>
 

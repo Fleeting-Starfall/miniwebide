@@ -1,14 +1,14 @@
 <template>
   <section class="panel">
     <div class="tabs">
-      <button :class="{ on: tab === 'output' }" type="button" @click="tab = 'output'">输出</button>
-      <button :class="{ on: tab === 'problems' }" type="button" @click="tab = 'problems'">
+      <button :class="{ on: tab === 'output' }" type="button" @click="store.panelTab = 'output'">输出</button>
+      <button :class="{ on: tab === 'problems' }" type="button" @click="store.panelTab = 'problems'">
         问题<span v-if="problems.length" class="badge">{{ problems.length }}</span>
       </button>
-      <button :class="{ on: tab === 'debug' }" type="button" @click="tab = 'debug'">
+      <button :class="{ on: tab === 'debug' }" type="button" @click="store.panelTab = 'debug'">
         调试<span v-if="debug.status !== 'idle' && debug.status !== 'exited'" class="badge">{{ debug.status === 'stopped' ? '⏸' : '▶' }}</span>
       </button>
-      <button :class="{ on: tab === 'terminal' }" type="button" @click="tab = 'terminal'">终端</button>
+      <button :class="{ on: tab === 'terminal' }" type="button" @click="store.panelTab = 'terminal'">终端</button>
     </div>
 
     <div v-if="tab === 'output'" class="log app-scroll">
@@ -62,7 +62,7 @@ import TerminalPane from "@/workbench/TerminalPane.vue";
 
 const store = useWorkbenchStore();
 const problems = useProblemsStore().problems;
-const tab = ref<"output" | "problems" | "debug" | "terminal">("output");
+const tab = store.panelTab;
 const replInput = ref("");
 
 function icon(sev: string): string {
