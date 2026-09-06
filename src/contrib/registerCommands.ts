@@ -30,6 +30,7 @@ import {
 } from "@/services/debugService";
 import { getActiveEditor } from "@/services/editorService";
 import { files } from "@/services/fileService";
+import { search } from "@/services/searchService";
 
 // 编辑器动作命令：在聚焦编辑器上执行一个 Monaco 内置动作。
 // 仅绑定不与 Monaco 原生快捷键冲突的组合键；其余动作可在命令面板检索执行。
@@ -149,6 +150,23 @@ export function registerWorkbenchCommands() {
     run: () => {
       const store = useWorkbenchStore();
       store.setActivity("search");
+    },
+  });
+  registerCommand({
+    id: "workbench.action.replace",
+    title: "在文件中替换",
+    key: "Mod+H",
+    run: () => {
+      const store = useWorkbenchStore();
+      store.setActivity("search");
+      // 若编辑器有选区，预填搜索词（对齐 VS Code Ctrl+H 行为）
+      const editor = getActiveEditor();
+      const sel = editor?.getSelection();
+      if (editor && sel && !sel.isEmpty()) {
+        const text = editor.getModel()?.getValueInRange(sel);
+        if (text) search.term = text;
+      }
+      search.showReplace = true;
     },
   });
   registerCommand({

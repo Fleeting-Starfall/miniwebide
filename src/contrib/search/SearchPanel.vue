@@ -5,9 +5,9 @@
         <button
           type="button"
           class="twist-btn"
-          :class="{ on: showReplace }"
+          :class="{ on: search.showReplace }"
           title="在文件中替换"
-          @click="showReplace = !showReplace"
+          @click="search.showReplace = !search.showReplace"
         >
           <Icon name="chevron" :size="12" />
         </button>
@@ -58,7 +58,7 @@
       </div>
     </div>
 
-    <div v-if="showReplace" class="bar replace">
+    <div v-if="search.showReplace" class="bar replace">
       <div class="field">
         <Icon name="replace" :size="13" />
         <input
@@ -127,7 +127,6 @@ import { useWorkbenchStore } from "@/stores/workbench";
 const store = useWorkbenchStore();
 const input = ref<HTMLInputElement | null>(null);
 const collapsed = ref(new Set<string>());
-const showReplace = ref(false);
 
 function dirOf(path: string): string {
   const i = path.lastIndexOf("/");

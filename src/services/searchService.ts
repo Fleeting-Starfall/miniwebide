@@ -39,6 +39,7 @@ export const search = reactive({
   replaceText: "",
   replaceBusy: false,
   replaceResult: null as ReplaceResult | null,
+  showReplace: false,
 });
 
 let token = 0;
