@@ -831,6 +831,75 @@ func termBroadcast(line string) {
 	}
 }
 
+// termShell 是一个持久化交互 shell：一次启动，跨多条命令保留工作目录与环境变量。
+// 用标准库 sh 从 stdin 管道读取（非 TTY，不打印多余提示符），stdout/stderr 合并后经 SSE 广播。
+// 相比每条命令起一个 `sh -c`，这样 `cd`、管道、环境变量才能跨命令生效。
+type termShell struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	cancel context.CancelFunc
+}
+
+var (
+	shellMu sync.Mutex
+	shell   *termShell
+)
+
+func startShell() {
+	shellMu.Lock()
+	defer shellMu.Unlock()
+	if shell != nil || root == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := exec.CommandContext(ctx, "sh")
+	c.Dir = root
+	c.Env = append(os.Environ(), "PWD="+root, "TERM=dumb", "PS1=")
+	stdin, err := c.StdinPipe()
+	if err != nil {
+		cancel()
+		return
+	}
+	stdout, err := c.StdoutPipe()
+	if err != nil {
+		cancel()
+		return
+	}
+	c.Stderr = c.Stdout // 合并 stderr 到同一流
+	if err := c.Start(); err != nil {
+		cancel()
+		return
+	}
+	shell = &termShell{cmd: c, stdin: stdin, cancel: cancel}
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			termBroadcast(sc.Text())
+		}
+		termBroadcast("")
+	}()
+}
+
+func stopShell() {
+	shellMu.Lock()
+	defer shellMu.Unlock()
+	if shell == nil {
+		return
+	}
+	shell.cancel()
+	shell = nil
+}
+
+func ensureShellRunning() {
+	shellMu.Lock()
+	need := shell == nil
+	shellMu.Unlock()
+	if need {
+		startShell()
+	}
+}
+
 func handleTermStream(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -859,6 +928,7 @@ func handleTermStream(w http.ResponseWriter, r *http.Request) {
 		termOut = nil
 		termOpen = false
 		termMu.Unlock()
+		stopShell()
 	}()
 
 	dir := root
@@ -867,6 +937,12 @@ func handleTermStream(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Fprintf(w, "data: $ Lumen 集成终端 · 工作目录: %s\n\n", dir)
 	flusher.Flush()
+
+	ensureShellRunning()
+	if root != "" && shell == nil {
+		fmt.Fprintf(w, "data: 终端启动失败：无法在工作目录启动 shell。\n\n")
+		flusher.Flush()
+	}
 
 	ctx := r.Context()
 	for {
@@ -896,42 +972,23 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true})
 		return
 	}
-	termBroadcast("$ " + cmd)
 	if root == "" {
 		termBroadcast("尚未设置工作目录，无法执行命令。请先打开一个文件夹。")
 		termBroadcast("")
 		writeJSON(w, map[string]any{"ok": true})
 		return
 	}
-	// 命令最长跑 10 分钟，超时杀掉，避免长命令永久阻塞 handler goroutine。
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	c := exec.CommandContext(ctx, "sh", "-c", cmd)
-	c.Dir = root
-	c.Env = append(os.Environ(), "PWD="+root)
-	stdout, err := c.StdoutPipe()
-	if err != nil {
-		termBroadcast("无法启动命令: " + err.Error())
+	termBroadcast("$ " + cmd)
+	ensureShellRunning()
+	if shell == nil {
+		termBroadcast("终端未就绪，请刷新终端后重试。")
 		termBroadcast("")
 		writeJSON(w, map[string]any{"ok": true})
 		return
 	}
-	c.Stderr = c.Stdout // 合并 stderr 到同一流
-	if err := c.Start(); err != nil {
-		termBroadcast("启动失败: " + err.Error())
-		termBroadcast("")
-		writeJSON(w, map[string]any{"ok": true})
-		return
-	}
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	go func() {
-		for sc.Scan() {
-			termBroadcast(sc.Text())
-		}
-	}()
-	if err := c.Wait(); err != nil {
-		termBroadcast("exit: " + err.Error())
+	// 写入持久化 shell 的 stdin；shell 顺序执行，cd/管道/环境变量跨命令保留。
+	if _, err := io.WriteString(shell.stdin, cmd+"\n"); err != nil {
+		termBroadcast("写入终端失败: " + err.Error())
 	}
 	termBroadcast("")
 	writeJSON(w, map[string]any{"ok": true})
