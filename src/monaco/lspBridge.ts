@@ -57,6 +57,54 @@ function lspPosition(position: monaco.Position) {
   return { line: position.lineNumber - 1, character: position.column - 1 };
 }
 
+function lspRange(r: monaco.Range) {
+  return {
+    start: { line: r.startLineNumber - 1, character: r.startColumn - 1 },
+    end: { line: r.endLineNumber - 1, character: r.endColumn - 1 },
+  };
+}
+
+// LSP 诊断/编辑 → Monaco 结构。
+function markerSeverityToLsp(sev: monaco.MarkerSeverity): number {
+  switch (sev) {
+    case monaco.MarkerSeverity.Error:
+      return 1;
+    case monaco.MarkerSeverity.Warning:
+      return 2;
+    case monaco.MarkerSeverity.Info:
+      return 3;
+    default:
+      return 4;
+  }
+}
+
+function toMonacoWorkspaceEdit(edit: any): monaco.languages.WorkspaceEdit {
+  const edits: any[] = [];
+  const changes = (edit && edit.changes) ?? {};
+  for (const [uri, list] of Object.entries(changes)) {
+    for (const e of (list as any[]) ?? []) {
+      edits.push({
+        resource: uriForPath(uriToPath(uri as string)),
+        textEdit: { range: toMonacoRange(e.range), text: e.newText },
+      });
+    }
+  }
+  for (const dc of (edit?.documentChanges ?? []) as any[]) {
+    const u = dc?.textDocument?.uri;
+    if (!u) continue;
+    for (const e of dc.edits ?? []) {
+      edits.push({
+        resource: uriForPath(uriToPath(u)),
+        textEdit: { range: toMonacoRange(e.range), text: e.newText },
+      });
+    }
+  }
+  return { edits } as monaco.languages.WorkspaceEdit;
+}
+
+// 注意：本构建的 monaco ESM 未导出 monaco.commands（运行时为 undefined），
+// 故 codeAction 仅处理带 edit（WorkspaceEdit）的类型——Monaco 会直接应用编辑；
+// 纯 command 型（如部分「提取函数」）暂不强求，避免依赖不可用的命令服务。
 function severityOf(sev: number | undefined): monaco.MarkerSeverity {
   switch (sev) {
     case 1:
@@ -349,6 +397,82 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
           };
         });
       return convert(list);
+    },
+  });
+
+  // 快速修复 / 重构（codeAction）
+  monaco.languages.registerCodeActionProvider(monacoLang, {
+    async provideCodeActions(model, range, context) {
+      const path = pathOf(model);
+      const res = await lspRequest<any[]>(
+        lspLang,
+        "textDocument/codeAction",
+        {
+          textDocument: { uri: fileUri(path) },
+          range: lspRange(range),
+          context: {
+            diagnostics: (context.markers ?? []).map((m) => ({
+              range: lspRange(
+                new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn),
+              ),
+              severity: markerSeverityToLsp(m.severity),
+              message: m.message,
+              source: m.source ? String(m.source) : undefined,
+            })),
+          },
+        },
+        8000,
+      );
+      if (!res) return { actions: [], dispose: () => {} };
+      const actions: monaco.languages.CodeAction[] = [];
+      for (const a of res) {
+        if (!a || !a.edit) continue;
+        actions.push({
+          title: String(a.title ?? "修复"),
+          kind: (a.kind as any) || undefined,
+          edit: toMonacoWorkspaceEdit(a.edit),
+        });
+      }
+      return { actions, dispose: () => {} };
+    },
+  });
+
+  // 格式化（走语言服务器，如 gofmt）
+  monaco.languages.registerDocumentFormattingEditProvider(monacoLang, {
+    async provideDocumentFormattingEdits(model) {
+      const path = pathOf(model);
+      const opts = model.getOptions();
+      const res = await lspRequest<any[]>(
+        lspLang,
+        "textDocument/formatting",
+        {
+          textDocument: { uri: fileUri(path) },
+          options: { tabSize: opts.tabSize, insertSpaces: opts.insertSpaces },
+        },
+        8000,
+      );
+      if (!res) return [];
+      return res.map((e) => ({ range: toMonacoRange(e.range), text: e.newText }));
+    },
+  });
+
+  // 选区格式化
+  monaco.languages.registerDocumentRangeFormattingEditProvider(monacoLang, {
+    async provideDocumentRangeFormattingEdits(model, range) {
+      const path = pathOf(model);
+      const opts = model.getOptions();
+      const res = await lspRequest<any[]>(
+        lspLang,
+        "textDocument/rangeFormatting",
+        {
+          textDocument: { uri: fileUri(path) },
+          range: lspRange(range),
+          options: { tabSize: opts.tabSize, insertSpaces: opts.insertSpaces },
+        },
+        8000,
+      );
+      if (!res) return [];
+      return res.map((e) => ({ range: toMonacoRange(e.range), text: e.newText }));
     },
   });
 }
