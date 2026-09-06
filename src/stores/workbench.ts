@@ -33,6 +33,13 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const selectionLabel = ref("");
   const languageLabel = ref("Plain Text");
   const languagePickerOpen = ref(false);
+  // 专注模式：隐藏活动栏/侧栏/底部面板，只留标题栏+编辑器+状态栏。
+  // 不改变 sidebarOpen/panelOpen 的值，退出后原布局自动恢复。
+  const zenMode = ref(false);
+
+  function toggleZen() {
+    zenMode.value = !zenMode.value;
+  }
 
   function applyTheme(next: ThemeId) {
     theme.value = next;
@@ -86,9 +93,11 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     selectionLabel,
     languageLabel,
     languagePickerOpen,
+    zenMode,
     applyTheme,
     toggleTheme,
     setActivity,
     openLanguagePicker,
+    toggleZen,
   };
 });

@@ -98,6 +98,12 @@ export function registerWorkbenchCommands() {
     },
   });
   registerCommand({
+    id: "workbench.action.toggleZenMode",
+    title: "切换专注模式",
+    key: "Mod+Alt+Z",
+    run: () => useWorkbenchStore().toggleZen(),
+  });
+  registerCommand({
     id: "workbench.action.toggleTheme",
     title: "切换明暗主题",
     key: "Mod+K",

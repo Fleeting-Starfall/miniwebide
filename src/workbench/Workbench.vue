@@ -2,21 +2,30 @@
   <div class="shell">
     <TitleBar />
     <div class="body">
-      <ActivityBar />
-      <Sidebar v-if="store.sidebarOpen" :style="{ width: store.sidebarWidth + 'px' }" />
+      <ActivityBar v-if="!store.zenMode" />
+      <Sidebar v-if="showSidebar" :style="{ width: store.sidebarWidth + 'px' }" />
       <SplitHandle
-        v-if="store.sidebarOpen"
+        v-if="showSidebar"
         direction="vertical"
         @drag="onSidebar"
       />
       <div class="main">
         <EditorArea />
         <SplitHandle
-          v-if="store.panelOpen"
+          v-if="showPanel"
           direction="horizontal"
           @drag="onPanel"
         />
-        <BottomPanel v-if="store.panelOpen" :style="{ height: store.panelHeight + 'px' }" />
+        <BottomPanel v-if="showPanel" :style="{ height: store.panelHeight + 'px' }" />
+        <button
+          v-if="store.zenMode"
+          class="zen-exit"
+          type="button"
+          title="退出专注模式（⌘⌥Z）"
+          @click="store.toggleZen()"
+        >
+          退出专注模式
+        </button>
       </div>
     </div>
     <StatusBar />
@@ -44,9 +53,13 @@ import TitleBar from "@/workbench/TitleBar.vue";
 import { commandForKey, matchKey } from "@/services/commands";
 import { detectDrive } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
-import { onMounted, onUnmounted } from "vue";
+import { onMounted, onUnmounted, computed } from "vue";
 
 const store = useWorkbenchStore();
+
+// 专注模式下强制隐藏侧栏与底部面板（不改动原状态值，退出即恢复）。
+const showSidebar = computed(() => store.sidebarOpen && !store.zenMode);
+const showPanel = computed(() => store.panelOpen && !store.zenMode);
 
 function onSidebar(delta: number) {
   store.sidebarWidth = Math.min(480, Math.max(200, store.sidebarWidth + delta));
@@ -93,5 +106,26 @@ onUnmounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
+}
+.zen-exit {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 0.18s ease;
+  box-shadow: var(--shadow-sm);
+}
+.zen-exit:hover {
+  opacity: 1;
+  color: var(--text);
 }
 </style>
