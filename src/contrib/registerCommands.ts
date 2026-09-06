@@ -9,6 +9,7 @@ import {
   copyPath,
   editors,
   openPreview,
+  reopenClosed,
   runEditorAction,
   saveActive,
   saveAll,
@@ -142,6 +143,11 @@ export function registerWorkbenchCommands() {
     title: "关闭当前编辑器",
     key: "Mod+W",
     run: () => closeActiveTab(),
+  });
+  registerCommand({
+    id: "workbench.action.reopenClosedEditor",
+    title: "重新打开已关闭的编辑器",
+    run: () => reopenClosed(),
   });
   registerCommand({
     id: "workbench.action.closeGroup",

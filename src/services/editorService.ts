@@ -22,6 +22,8 @@ export type Group = {
 const models = new Map<string, monaco.editor.ITextModel>();
 const saved = new Map<string, string>();
 const editorInstances = new Map<string, monaco.editor.IStandaloneCodeEditor>();
+// 最近关闭的编辑器栈（仅压入已完全关闭、不再被任何组引用的文件），用于「重新打开」。
+const closedStack: string[] = [];
 let groupSeq = 0;
 
 export const editors = reactive({
@@ -256,6 +258,8 @@ export function closeTab(path: string, groupId?: string) {
     models.get(path)?.dispose();
     models.delete(path);
     saved.delete(path);
+    if (closedStack.length >= 30) closedStack.shift();
+    closedStack.push(path);
   }
 }
 
@@ -290,6 +294,8 @@ function closeTabsInGroup(group: Group, paths: string[]) {
       models.get(path)?.dispose();
       models.delete(path);
       saved.delete(path);
+      if (closedStack.length >= 30) closedStack.shift();
+      closedStack.push(path);
     }
   }
 }
@@ -346,6 +352,8 @@ export function closeGroup(id?: string) {
       models.get(tab.path)?.dispose();
       models.delete(tab.path);
       saved.delete(tab.path);
+      if (closedStack.length >= 30) closedStack.shift();
+      closedStack.push(tab.path);
     }
   }
   editors.groups.splice(idx, 1);
@@ -372,6 +380,16 @@ export function unregisterEditorInstance(groupId: string) {
 export function getActiveEditor(): monaco.editor.IStandaloneCodeEditor | undefined {
   const id = editors.activeGroupId;
   return editorInstances.get(id);
+}
+
+// 重新打开最近关闭的编辑器（从 closedStack 取最近一个），命令「重新打开已关闭的编辑器」。
+export function reopenClosed() {
+  const path = closedStack.pop();
+  if (!path) {
+    useWorkbenchStore().statusMessage = "没有可重新打开的编辑器";
+    return;
+  }
+  void openPath(path);
 }
 
 // 在聚焦的编辑器上执行一个 Monaco 内置动作（格式化、注释、折叠等）。
