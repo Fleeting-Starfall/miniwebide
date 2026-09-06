@@ -193,6 +193,10 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleAIChat(w, r)
 	case r.URL.Path == "/api/search/files" && r.Method == http.MethodGet:
 		handleFileSearch(w, r)
+	case r.URL.Path == "/api/search/content" && r.Method == http.MethodGet:
+		handleContentSearch(w, r)
+	case r.URL.Path == "/api/search/replace" && r.Method == http.MethodPost:
+		handleContentReplace(w, r)
 	case r.URL.Path == "/api/lsp/servers" && r.Method == http.MethodGet:
 		handleLSPServers(w, r)
 	case r.URL.Path == "/api/lsp/start" && r.Method == http.MethodPost:

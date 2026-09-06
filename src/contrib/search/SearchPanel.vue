@@ -2,6 +2,15 @@
   <div class="search">
     <div class="bar">
       <div class="field">
+        <button
+          type="button"
+          class="twist-btn"
+          :class="{ on: showReplace }"
+          title="在文件中替换"
+          @click="showReplace = !showReplace"
+        >
+          <Icon name="chevron" :size="12" />
+        </button>
         <Icon name="search" :size="14" />
         <input
           ref="input"
@@ -49,7 +58,29 @@
       </div>
     </div>
 
+    <div v-if="showReplace" class="bar replace">
+      <div class="field">
+        <Icon name="replace" :size="13" />
+        <input
+          v-model="search.replaceText"
+          placeholder="替换为"
+          spellcheck="false"
+          @keydown.enter.prevent="replaceAll"
+        />
+      </div>
+      <button
+        type="button"
+        class="replace-btn"
+        :disabled="search.replaceBusy || !search.term || search.replaceText === search.term"
+        title="在工作区所有匹配处替换"
+        @click="replaceAll"
+      >
+        {{ search.replaceBusy ? "替换中…" : "全部替换" }}
+      </button>
+    </div>
+
     <p v-if="statusText" class="summary">{{ statusText }}</p>
+    <p v-if="replaceText" class="summary replace-summary">{{ replaceText }}</p>
 
     <div class="results app-scroll">
       <div v-for="file in search.results" :key="file.path" class="file">
@@ -90,12 +121,13 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import Icon from "@/ui/Icon.vue";
 import { openAt } from "@/services/editorService";
-import { cancelSearch, runSearch, search, type SearchMatch } from "@/services/searchService";
+import { cancelSearch, runReplace, runSearch, search, type SearchMatch } from "@/services/searchService";
 import { useWorkbenchStore } from "@/stores/workbench";
 
 const store = useWorkbenchStore();
 const input = ref<HTMLInputElement | null>(null);
 const collapsed = ref(new Set<string>());
+const showReplace = ref(false);
 
 function dirOf(path: string): string {
   const i = path.lastIndexOf("/");
@@ -139,6 +171,30 @@ const statusText = computed(() => {
 
 function runNow() {
   void runSearch();
+}
+
+const replaceText = computed(() => {
+  const r = search.replaceResult;
+  if (!r) return "";
+  if (r.error) return "替换失败：" + r.error;
+  const more = r.truncated ? "（已到上限，结果可能不完整）" : "";
+  return r.dryRun
+    ? `将替换 ${r.count} 处（${r.filesChanged} 个文件）${more}`
+    : `已在 ${r.filesChanged} 个文件中替换 ${r.count} 处${more}`;
+});
+
+// 在文件中替换：先 dryRun 预览数量，再让用户确认，最后真实替换（破坏性）。
+async function replaceAll() {
+  const term = search.term.trim();
+  if (!term || search.replaceBusy) return;
+  const preview = await runReplace(true);
+  if (preview.error) return;
+  if (preview.count === 0) return;
+  const ok = window.confirm(
+    `确定要在工作区的 ${preview.filesChanged} 个文件中替换 ${preview.count} 处「${term}」吗？此操作不可撤销。`,
+  );
+  if (!ok) return;
+  await runReplace(false);
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -238,6 +294,53 @@ onMounted(() => {
 .options button.running {
   border-color: transparent;
   color: var(--danger);
+}
+.twist-btn {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--text-faint);
+  transform: rotate(0deg);
+  transition: transform var(--ease);
+}
+.twist-btn.on {
+  color: var(--text);
+  transform: rotate(90deg);
+}
+.twist-btn:hover {
+  background: var(--bg-hover);
+}
+.bar.replace {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.bar.replace .field {
+  flex: 1;
+}
+.replace-btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.replace-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+}
+.replace-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: var(--line);
+  color: var(--text-faint);
+}
+.replace-summary {
+  color: var(--accent);
 }
 .summary {
   margin: 0;

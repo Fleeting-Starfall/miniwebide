@@ -110,6 +110,12 @@
       <path d="M10 12h8" />
       <path d="m14 8 4 4-4 4" />
     </template>
+    <template v-else-if="name === 'replace'">
+      <path d="M4 9a5 5 0 0 1 9-3l2 2" />
+      <path d="M15 4v4h-4" />
+      <path d="M20 15a5 5 0 0 1-9 3l-2-2" />
+      <path d="M9 20v-4h4" />
+    </template>
   </svg>
 </template>
 

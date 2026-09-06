@@ -1,7 +1,4 @@
 import { reactive } from "vue";
-import { files, listDir, readFile } from "@/services/fileService";
-import type { DirEntry } from "@/fs/types";
-import { isProbablyText } from "@/fs/language";
 
 export type SearchMatch = {
   line: number;
@@ -16,33 +13,17 @@ export type SearchFileResult = {
   matches: SearchMatch[];
 };
 
-// 与 JupyterLite 一样只扫用户授权的目录树；这些目录默认跳过，避免 node_modules 把搜索拖死。
-const IGNORE_DIRS = new Set([
-  "node_modules",
-  ".git",
-  "dist",
-  "build",
-  ".next",
-  ".nuxt",
-  ".output",
-  ".vuepress",
-  ".svelte-kit",
-  ".idea",
-  ".vscode",
-  "coverage",
-  ".cache",
-  "target",
-  "vendor",
-  "out",
-  ".turbo",
-  ".parcel-cache",
-  "bower_components",
-]);
+export type ReplaceResult = {
+  filesChanged: number;
+  count: number;
+  dryRun: boolean;
+  truncated: boolean;
+  files: string[];
+  error: string;
+};
 
-const MAX_FILES = 6000;
-const MAX_MATCHES_PER_FILE = 200;
-const MAX_TOTAL_MATCHES = 3000;
-
+// 搜索改为服务端驱动（GET /api/search/content）：浏览器不再逐文件经 HTTP 拉取后在 JS 跑正则，
+// 大仓库更快，且为「在文件中替换」提供基础。状态形状与旧版保持一致，SearchPanel 复用无碍。
 export const search = reactive({
   term: "",
   caseSensitive: false,
@@ -54,6 +35,10 @@ export const search = reactive({
   error: "",
   done: false,
   truncated: false,
+  // 替换相关
+  replaceText: "",
+  replaceBusy: false,
+  replaceResult: null as ReplaceResult | null,
 });
 
 let token = 0;
@@ -63,73 +48,8 @@ export function cancelSearch() {
   search.inProgress = false;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function buildRegex(): RegExp | null {
-  const term = search.term.trim();
-  if (!term) return null;
-  const flags = search.caseSensitive ? "g" : "gi";
-  try {
-    return new RegExp(search.regex ? term : escapeRegExp(term), flags);
-  } catch {
-    return null;
-  }
-}
-
-async function walk(path: string, re: RegExp, myToken: number): Promise<void> {
-  if (myToken !== token) return;
-  let entries: DirEntry[] = [];
-  try {
-    entries = await listDir(path);
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (myToken !== token) return;
-    if (entry.kind === "directory") {
-      if (IGNORE_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-      await walk(entry.path, re, myToken);
-      continue;
-    }
-    if (search.filesScanned >= MAX_FILES) {
-      search.truncated = true;
-      return;
-    }
-    search.filesScanned += 1;
-    if (!isProbablyText(entry.path)) continue;
-    let text: string;
-    try {
-      text = (await readFile(entry.path)).text;
-    } catch {
-      continue;
-    }
-    const lines = text.split("\n");
-    const matches: SearchMatch[] = [];
-    for (let i = 0; i < lines.length; i += 1) {
-      const lineText = lines[i];
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(lineText)) !== null) {
-        matches.push({ line: i + 1, col: m.index + 1, len: m[0].length, text: lineText });
-        if (matches.length >= MAX_MATCHES_PER_FILE) break;
-        if (m.index === re.lastIndex) re.lastIndex += 1;
-      }
-      if (matches.length >= MAX_MATCHES_PER_FILE) break;
-    }
-    if (matches.length) {
-      search.results.push({ path: entry.path, name: entry.name, matches });
-      search.totalMatches += matches.length;
-    }
-    if (search.totalMatches >= MAX_TOTAL_MATCHES) {
-      search.truncated = true;
-      return;
-    }
-    if (search.filesScanned % 50 === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  }
+function apiBase(): string {
+  return "/api/search/content";
 }
 
 export async function runSearch(): Promise<void> {
@@ -144,22 +64,79 @@ export async function runSearch(): Promise<void> {
     search.inProgress = false;
     return;
   }
-  if (!files.open) {
-    search.error = "请先打开一个文件夹";
-    search.inProgress = false;
-    return;
-  }
-  const re = buildRegex();
-  if (!re) {
-    search.error = "正则表达式无效";
-    search.inProgress = false;
-    return;
-  }
   const myToken = ++token;
   search.inProgress = true;
-  await walk("", re, myToken);
-  if (myToken === token) {
-    search.inProgress = false;
-    search.done = true;
+  try {
+    const qs = new URLSearchParams({
+      q: term,
+      regex: search.regex ? "1" : "0",
+      case: search.caseSensitive ? "1" : "0",
+    });
+    const r = await fetch(`${apiBase()}?${qs.toString()}`, { cache: "no-store" });
+    if (!r.ok) {
+      const msg = await r.text();
+      if (myToken === token) search.error = msg || "搜索失败";
+      return;
+    }
+    const data = (await r.json()) as {
+      files: SearchFileResult[];
+      filesScanned: number;
+      total: number;
+      truncated: boolean;
+    };
+    if (myToken === token) {
+      search.results = data.files ?? [];
+      search.filesScanned = data.filesScanned ?? 0;
+      search.totalMatches = data.total ?? 0;
+      search.truncated = !!data.truncated;
+      search.done = true;
+    }
+  } catch (e) {
+    if (myToken === token) search.error = "搜索请求失败：" + String(e);
+  } finally {
+    if (myToken === token) search.inProgress = false;
   }
+}
+
+// 在文件中替换。dryRun=true 只统计不落盘（用于替换前预览数量）。
+// 真实替换为破坏性操作，调用方应已向用户确认。
+export async function runReplace(dryRun: boolean): Promise<ReplaceResult> {
+  const term = search.term.trim();
+  search.replaceBusy = true;
+  const result: ReplaceResult = {
+    filesChanged: 0,
+    count: 0,
+    dryRun,
+    truncated: false,
+    files: [],
+    error: "",
+  };
+  try {
+    const r = await fetch("/api/search/replace", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        term,
+        regex: search.regex,
+        case: search.caseSensitive,
+        replacement: search.replaceText,
+        dryRun,
+      }),
+    });
+    if (!r.ok) {
+      result.error = (await r.text()) || "替换失败";
+    } else {
+      const data = (await r.json()) as Omit<ReplaceResult, "error">;
+      result.filesChanged = data.filesChanged;
+      result.count = data.count;
+      result.truncated = data.truncated;
+      result.files = data.files;
+    }
+  } catch (e) {
+    result.error = "替换请求失败：" + String(e);
+  } finally {
+    search.replaceBusy = false;
+    search.replaceResult = result;
+  }
+  return result;
 }
