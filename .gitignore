@@ -27,3 +27,8 @@ dist-ssr
 server/lumen-server
 .lumen-bin
 lumen-bin
+
+# Environment files (keep secrets out of git)
+.env
+.env.*
+!.env.example
