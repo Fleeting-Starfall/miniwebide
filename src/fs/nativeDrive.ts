@@ -1,5 +1,6 @@
 import type { DirEntry, Drive, FileModel } from "@/fs/types";
 import { loadDirectoryHandle, saveDirectoryHandle } from "@/fs/handleStore";
+import { t } from "@/i18n";
 
 const SKIP = new Set([".DS_Store"]);
 
@@ -99,12 +100,12 @@ export async function readTextFile(
   if (handle.kind !== "file") throw new Error("Not a file");
   const file = await handle.getFile();
   if (file.size > 5 * 1024 * 1024) {
-    throw new Error("文件超过 5MB，当前版本请用系统编辑器打开");
+    throw new Error(t("driveErrors.fileTooLarge"));
   }
   const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
   if (bytes.slice(0, 8000).some((b) => b === 0)) {
-    throw new Error("这是二进制文件，暂不在编辑器中打开");
+    throw new Error(t("driveErrors.binaryFile"));
   }
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   const parts = splitPath(path);
@@ -154,8 +155,9 @@ export async function removeEntry(
   await parent.removeEntry(name, { recursive: true });
 }
 
-// File System Access API 没有原生 move/rename，用「复制内容 + 删除源」实现。
-// 文件级直接搬运二进制；目录级递归迁移子项后删除已空的源目录。
+// The File System Access API has no native move/rename, so we implement it
+// as "copy contents + remove source". Files are moved as raw bytes; directories
+// are migrated recursively, then emptied sources are removed.
 export async function renameEntry(
   root: FileSystemDirectoryHandle,
   from: string,
@@ -167,21 +169,26 @@ export async function renameEntry(
     const buf = await file.arrayBuffer();
     const { parent, name } = await getParentAndName(root, to);
     const fh = await parent.getFileHandle(name, { create: true });
+    // The File System Access API has no native move/rename, so we implement it
+    // as "copy contents + remove source". Files are moved as raw bytes;
+    // directories are migrated recursively, then emptied sources are removed.
     const w = await fh.createWritable();
     await w.write(buf);
     await w.close();
-    // 校验目标已写完且与源大小一致，再删源；避免写失败把源文件弄丢。
+    // Verify the target was fully written and matches the source size before
+    // removing the source, so a failed write cannot lose the original file.
     const written = await (await parent.getFileHandle(name)).getFile();
     if (written.size !== file.size) {
       throw new Error(
-        `重命名失败：目标文件大小不符（${written.size} != ${file.size}），已保留源文件`,
+        t("driveErrors.renameSizeMismatch", { written: written.size, size: file.size }),
       );
     }
     const sp = await getParentAndName(root, from);
     await sp.parent.removeEntry(sp.name);
     return;
   }
-  // 目录：先建目标，递归迁移所有子项，最后删掉已空的源
+  // Directory: create the target, migrate children recursively, then remove
+  // the now-empty source directory.
   const { parent, name } = await getParentAndName(root, to);
   await parent.getDirectoryHandle(name, { create: true });
   for await (const [child] of src.entries()) {
@@ -191,8 +198,9 @@ export async function renameEntry(
   await sp.parent.removeEntry(sp.name);
 }
 
-// 适配统一 Drive 接口：Chrome / Edge 通过 File System Access API 直写本机目录。
-// 作为"无本地后端时"的 fallback（仅 Chromium 系浏览器可用）。
+// Implements the unified Drive interface: Chrome / Edge write local folders
+// through the File System Access API. It is a fallback when no local backend
+// is running (Chromium-family browsers only).
 let rootHandle: FileSystemDirectoryHandle | null = null;
 let opened = false;
 let needsGesture = false;
@@ -200,7 +208,7 @@ let errMsg = "";
 
 export const fsaDrive: Drive = {
   kind: "fsa",
-  label: "本机目录（直写）",
+  label: t("driveErrors.fsaLabel"),
   persistent: false,
   supported() {
     return isFileSystemAccessSupported();
@@ -212,7 +220,8 @@ export const fsaDrive: Drive = {
     return rootHandle?.name ?? "";
   },
   rootPath() {
-    // File System Access API 不暴露绝对路径，相对路径菜单项将退化为绝对路径。
+    // The File System Access API does not expose absolute paths; relative
+    // path menu items degrade to absolute paths.
     return "";
   },
   needsGesture() {
@@ -227,7 +236,7 @@ export const fsaDrive: Drive = {
       const handle = await pickDirectory();
       const ok = await ensurePermission(handle);
       if (!ok) {
-        errMsg = "没有获得读写权限。";
+        errMsg = t("driveErrors.noPermission");
         return false;
       }
       rootHandle = handle;
@@ -237,7 +246,7 @@ export const fsaDrive: Drive = {
       return true;
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return false;
-      errMsg = err instanceof Error ? err.message : "打开文件夹失败";
+      errMsg = err instanceof Error ? err.message : t("driveErrors.openFolderFailed");
       return false;
     }
   },

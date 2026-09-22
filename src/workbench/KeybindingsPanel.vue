@@ -1,13 +1,13 @@
 <template>
   <div v-if="store.keybindingsOpen" class="overlay" @mousedown.self="close">
-    <div class="panel" role="dialog" aria-label="键盘快捷方式">
+    <div class="panel" role="dialog" :aria-label="t('keybindings.title')">
       <header class="head">
-        <span class="title">键盘快捷方式</span>
+        <span class="title">{{ t("keybindings.title") }}</span>
         <input
           ref="input"
           v-model="query"
           class="search"
-          placeholder="筛选命令…"
+          :placeholder="t('keybindings.filterPlaceholder')"
           @keydown.esc="close"
         />
       </header>
@@ -18,23 +18,23 @@
           class="row"
           @click="run(item.id)"
         >
-          <span class="name">{{ item.title }}</span>
+          <span class="name">{{ titleOf(item) }}</span>
           <span class="spacer" />
           <kbd v-if="item.key" class="kbd">{{ formatKey(item.key) }}</kbd>
-          <span v-else class="kbd none">无</span>
+          <span v-else class="kbd none">{{ t("keybindings.none") }}</span>
           <button
             class="copy"
             type="button"
-            title="复制快捷键"
+            :title="t('keybindings.copy')"
             @click.stop="copy(item)"
           >
             ⧉
           </button>
         </div>
-        <p v-if="!filtered.length" class="empty">没有匹配的命令</p>
+        <p v-if="!filtered.length" class="empty">{{ t("keybindings.empty") }}</p>
       </div>
       <footer class="foot">
-        点击任意一行即可执行该命令；<kbd class="kbd">⌘</kbd> 表示 Mod 键（Windows 上为 Ctrl）。
+        {{ t("keybindings.foot") }}
       </footer>
     </div>
   </div>
@@ -44,6 +44,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { execute, listCommands, type Command } from "@/services/commands";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const query = ref("");
@@ -51,11 +52,15 @@ const input = ref<HTMLInputElement | null>(null);
 
 const all = listCommands();
 
+function titleOf(item: Command): string {
+  return typeof item.title === "function" ? item.title() : item.title;
+}
+
 const filtered = computed<Command[]>(() => {
   const q = query.value.trim().toLowerCase();
   if (!q) return all;
   return all.filter(
-    (c) => c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q),
+    (c) => titleOf(c).toLowerCase().includes(q) || c.id.toLowerCase().includes(q),
   );
 });
 
@@ -78,9 +83,9 @@ async function copy(item: Command) {
   const text = item.key ?? item.id;
   try {
     await navigator.clipboard.writeText(text);
-    store.statusMessage = `已复制：${item.title} → ${text}`;
+    store.statusMessage = t("keybindings.copied", { title: titleOf(item), text });
   } catch {
-    store.statusMessage = "复制失败（浏览器拒绝剪贴板访问）";
+    store.statusMessage = t("keybindings.copyFailed");
   }
 }
 

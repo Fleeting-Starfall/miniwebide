@@ -1,5 +1,6 @@
-// 「打开文件夹」对话框用的目录浏览服务：调用后端 /api/dirs 逐级列出本机子目录。
-// 不依赖已设置的工作目录，因为此时可能还没选。
+// Directory browsing for the "open folder" dialog: lists local subdirectories
+// level by level via the backend /api/dirs. It does not depend on a configured
+// workspace because one may not be chosen yet.
 
 export type DirNode = {
   name: string;
@@ -13,10 +14,10 @@ export type DirListing = {
   dirs: DirNode[];
 };
 
-// 前端目录树节点（含懒加载状态）
+// Frontend directory tree node (with lazy-load state)
 export type TreeDir = {
   node: DirNode;
-  children: TreeDir[] | null; // null = 未加载；[] = 已加载且无子目录
+  children: TreeDir[] | null;  // null = not loaded; [] = loaded with no subdirectories
   expanded: boolean;
   loading: boolean;
 };

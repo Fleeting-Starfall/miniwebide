@@ -7,7 +7,7 @@
     </div>
     <div class="actions">
       <button class="text-btn" type="button" @click="execute('workbench.action.files.openFolder')">
-        打开文件夹
+        {{ t("titlebar.openFolder") }}
       </button>
       <button class="icon-btn" type="button" :title="themeTitle" @click="store.toggleTheme()">
         <Icon :name="store.resolvedTheme === 'night' ? 'sun' : 'moon'" :size="16" />
@@ -22,10 +22,11 @@ import { execute } from "@/services/commands";
 import { files } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { computed } from "vue";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const themeTitle = computed(() =>
-  store.resolvedTheme === "night" ? "切换到浅色" : "切换到深色",
+  store.resolvedTheme === "night" ? t("titlebar.switchLight") : t("titlebar.switchDark"),
 );
 </script>
 

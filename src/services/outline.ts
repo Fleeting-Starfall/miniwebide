@@ -1,4 +1,5 @@
-// Markdown 大纲解析：从文档文本提取 ATX 标题（#..######），跳过围栏代码块内的伪标题。
+// Markdown outline parser: extracts ATX headings (#..######) from document text,
+// skipping fake headings inside fenced code blocks.
 export type OutlineItem = {
   level: number;
   title: string;

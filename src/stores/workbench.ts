@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { t } from "@/i18n";
 
 export type ActivityId = "explorer" | "outline" | "search" | "git" | "extensions" | "ai" | "debug" | "settings";
 export type ThemeId = "night" | "day" | "light" | "system";
@@ -27,15 +28,15 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   const theme = ref<ThemeId>(
     (localStorage.getItem(THEME_KEY) as ThemeId | null) ?? "night",
   );
-  // 解析后的真实主题（system 会映射到 night/light）
+  // Resolved real theme (system maps to night/light)
   const resolvedTheme = ref<"night" | "day" | "light">(resolveTheme(theme.value));
-  const statusMessage = ref("就绪");
+  const statusMessage = ref(t("statusbar.ready"));
   const cursorLabel = ref("Ln 1, Col 1");
   const selectionLabel = ref("");
   const languageLabel = ref("Plain Text");
   const languagePickerOpen = ref(false);
-  // 专注模式：隐藏活动栏/侧栏/底部面板，只留标题栏+编辑器+状态栏。
-  // 不改变 sidebarOpen/panelOpen 的值，退出后原布局自动恢复。
+  // Zen mode: hides the activity bar / sidebar / bottom panel, leaving only title bar + editor + status bar.
+  // Does not change sidebarOpen/panelOpen; the original layout restores on exit.
   const zenMode = ref(false);
 
   function toggleZen() {
@@ -51,12 +52,12 @@ export const useWorkbenchStore = defineStore("workbench", () => {
   }
 
   function toggleTheme() {
-    // 在 夜间 / 明亮 之间切换（忽略跟随系统，给出明确结果）
+    // Toggle between night / light (ignores follow-system and gives an explicit result)
     const cur = resolveTheme(theme.value);
     applyTheme(cur === "night" ? "light" : "night");
   }
 
-  // 跟随系统时监听系统配色变化
+  // Listen for system color-scheme changes when following the system
   if (typeof window !== "undefined" && window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
       if (theme.value === "system") applyTheme("system");
@@ -76,7 +77,7 @@ export const useWorkbenchStore = defineStore("workbench", () => {
     languagePickerOpen.value = true;
   }
 
-  // 打开底部面板并切到指定页签（如点击状态栏问题计数跳到问题面板）。
+  // Open the bottom panel and switch to the given tab (e.g. clicking the problems count in the status bar).
   function openPanel(tab: "output" | "problems" | "debug" | "terminal") {
     panelTab.value = tab;
     panelOpen.value = true;

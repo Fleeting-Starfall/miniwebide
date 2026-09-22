@@ -643,7 +643,12 @@ func parseBranch(line string) string {
 }
 
 func handleGitStatus(w http.ResponseWriter, _ *http.Request) {
-	out, _ := gitRun("status", "--porcelain", "-b")
+	out, err := gitRun("status", "--porcelain", "-b")
+	if err != nil {
+		// 非 git 仓库（或 git 不可用）：stderr 是给人看的报错文本，不能当作条目解析
+		writeJSON(w, map[string]any{"branch": "", "files": []gitFile{}, "clean": true, "isRepo": false})
+		return
+	}
 	branch := ""
 	files := []gitFile{}
 	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
@@ -661,7 +666,7 @@ func handleGitStatus(w http.ResponseWriter, _ *http.Request) {
 		p := line[3:]
 		files = append(files, gitFile{Path: p, Status: status})
 	}
-	writeJSON(w, map[string]any{"branch": branch, "files": files, "clean": len(files) == 0})
+	writeJSON(w, map[string]any{"branch": branch, "files": files, "clean": len(files) == 0, "isRepo": true})
 }
 
 func handleGitCommit(w http.ResponseWriter, r *http.Request) {
@@ -692,7 +697,7 @@ func handleGitCommit(w http.ResponseWriter, r *http.Request) {
 func handleGitLog(w http.ResponseWriter, _ *http.Request) {
 	out, err := gitRun("log", "--pretty=format:%H%x09%an%x09%ad%x09%s", "--date=short", "-n", "30")
 	if err != nil {
-		writeJSON(w, map[string]any{"commits": []gitCommit{}})
+		writeJSON(w, map[string]any{"commits": []gitCommit{}, "isRepo": false})
 		return
 	}
 	commits := []gitCommit{}
@@ -706,7 +711,7 @@ func handleGitLog(w http.ResponseWriter, _ *http.Request) {
 		}
 		commits = append(commits, gitCommit{Hash: parts[0], Author: parts[1], Date: parts[2], Message: parts[3]})
 	}
-	writeJSON(w, map[string]any{"commits": commits})
+	writeJSON(w, map[string]any{"commits": commits, "isRepo": true})
 }
 
 // handleGitBranch 返回当前分支与全部分支列表。非 git 仓库或出错时返回空结构，不报 500。

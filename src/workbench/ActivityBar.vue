@@ -1,12 +1,12 @@
 <template>
-  <nav class="activity" aria-label="活动栏">
+  <nav class="activity" :aria-label="t('activity.barLabel')">
     <button
       v-for="item in items"
       :key="item.id"
       class="slot"
       :class="{ on: store.activity === item.id && store.sidebarOpen }"
       type="button"
-      :title="item.title"
+      :title="t(item.titleKey)"
       @click="store.setActivity(item.id)"
     >
       <Icon :name="item.icon" :size="20" />
@@ -15,7 +15,7 @@
     <button
       class="slot"
       type="button"
-      title="命令面板"
+      :title="t('activity.commandPalette')"
       @click="store.commandOpen = true"
     >
       <Icon name="search" :size="18" />
@@ -24,7 +24,7 @@
       class="slot"
       :class="{ on: store.activity === 'settings' && store.sidebarOpen }"
       type="button"
-      title="设置"
+      :title="t('activity.settings')"
       @click="store.setActivity('settings')"
     >
       <Icon name="settings" :size="18" />
@@ -35,17 +35,18 @@
 <script setup lang="ts">
 import Icon from "@/ui/Icon.vue";
 import { useWorkbenchStore, type ActivityId } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 
-const items: { id: ActivityId; icon: string; title: string }[] = [
-  { id: "explorer", icon: "files", title: "资源管理器" },
-  { id: "outline", icon: "outline", title: "大纲" },
-  { id: "search", icon: "search", title: "搜索" },
-  { id: "git", icon: "git", title: "源代码管理" },
-  { id: "extensions", icon: "extensions", title: "扩展" },
-  { id: "ai", icon: "ai", title: "AI 助手" },
-  { id: "debug", icon: "debug", title: "运行和调试" },
+const items: { id: ActivityId; icon: string; titleKey: string }[] = [
+  { id: "explorer", icon: "files", titleKey: "activity.explorer" },
+  { id: "outline", icon: "outline", titleKey: "activity.outline" },
+  { id: "search", icon: "search", titleKey: "activity.search" },
+  { id: "git", icon: "git", titleKey: "activity.git" },
+  { id: "extensions", icon: "extensions", titleKey: "activity.extensions" },
+  { id: "ai", icon: "ai", titleKey: "activity.ai" },
+  { id: "debug", icon: "debug", titleKey: "activity.debug" },
 ];
 </script>
 

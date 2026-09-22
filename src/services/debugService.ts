@@ -1,7 +1,9 @@
-// 调试服务：把后端的 DAP 桥接（/api/debug/*）封装成 Vue 响应式状态 + 高层操作。
-// 后端持有 dlv 调试适配器；这里只负责：发起调试、订阅事件流、转发控制请求、
-// 维护断点/线程/调用栈/变量/监视/控制台等 UI 状态。
+// Debug service: wraps the backend DAP bridge (/api/debug/*) into Vue reactive
+// state + high-level operations. The backend owns the dlv debug adapter; this
+// layer only starts sessions, subscribes to the event stream, forwards control
+// requests, and maintains breakpoints / threads / call stacks / variables / watch / console UI state.
 import { reactive } from "vue";
+import { t } from "@/i18n";
 import { files } from "@/services/fileService";
 import { openAt } from "@/services/editorService";
 
@@ -25,7 +27,7 @@ export interface DapVariable {
 export interface DapStackFrame {
   id: number;
   name: string;
-  path?: string; // 绝对路径（dlv 返回的规范路径）
+  path?: string;  // absolute path (canonical path returned by dlv)
   line: number;
   column: number;
   presentationHint?: string;
@@ -60,11 +62,11 @@ export const debug = reactive({
   frames: [] as DapStackFrame[],
   variables: [] as DapVariable[],
   watch: [] as WatchEntry[],
-  // 断点：绝对路径 -> 已排序的行号列表
+  // Breakpoints: absolute path -> sorted line list
   breakpoints: {} as Record<string, number[]>,
   current: null as { path: string; line: number } | null,
   console: [] as ConsoleLine[],
-  expanded: {} as Record<number, boolean>, // variablesReference -> 是否已展开（二级变量）
+  expanded: {} as Record<number, boolean>,  // variablesReference -> whether expanded (second-level variables)
 });
 
 let es: EventSource | null = null;
@@ -73,7 +75,7 @@ function absRoot(): string {
   return debug.rootReal || files.rootPath || "";
 }
 
-// 把 dlv 返回的绝对路径映射回工作区相对路径（用于打开文件 / 比对）。
+// Map dlv's absolute paths back to workspace-relative paths (for opening files / comparisons).
 export function relFromAbs(absPath: string): string | null {
   const root = absRoot();
   if (root && absPath.startsWith(root)) {
@@ -90,7 +92,7 @@ async function dapPost(command: string, args: unknown): Promise<any> {
   });
   const data = await r.json();
   if (!r.ok || data.ok === false) {
-    throw new Error(data.error || data.message || `调试请求 ${command} 失败`);
+    throw new Error(data.error || data.message || t("dbgConsole.requestFailed", { command }));
   }
   return data.body ?? {};
 }
@@ -102,11 +104,11 @@ async function fetchStatus(): Promise<void> {
     debug.dlvInstalled = !!d.dlv;
     if (d.rootReal) debug.rootReal = d.rootReal;
   } catch {
-    /* 忽略 */
+    /* ignore */
   }
 }
 
-// ---------- 事件流（SSE）----------
+// ---------- Event stream (SSE) ----------
 
 function ensureEvents(): void {
   if (es) return;
@@ -116,11 +118,11 @@ function ensureEvents(): void {
       const msg = JSON.parse(ev.data);
       if (msg.type === "event") handleEvent(msg.event, msg.body ?? {});
     } catch {
-      /* 忽略坏帧 */
+      /* ignore malformed frames */
     }
   };
   es.onerror = () => {
-    // 连接断开由后端在会话结束时关闭；这里不重连，避免刷屏。
+    // The backend closes the connection when the session ends; no reconnect here to avoid noise.
   };
 }
 
@@ -137,13 +139,13 @@ function handleEvent(event: string, body: any): void {
       }
       break;
     case "initialized":
-      // 后端已代为下发断点并 configurationDone，这里无需处理。
+      // The backend has already sent breakpoints and configurationDone; nothing to do here.
       break;
     case "stopped":
       debug.status = "stopped";
       if (typeof body.threadId === "number") debug.threadId = body.threadId;
       if (body.reason) {
-        debug.console.push({ kind: "info", text: `已暂停（${body.reason}）` });
+        debug.console.push({ kind: "info", text: t("dbgConsole.paused", { reason: body.reason }) });
       }
       void refreshThreadsAndStack();
       break;
@@ -163,15 +165,15 @@ function handleEvent(event: string, body: any): void {
       debug.frames = [];
       debug.variables = [];
       debug.current = null;
-      debug.console.push({ kind: "info", text: "调试会话已结束" });
+      debug.console.push({ kind: "info", text: t("dbgConsole.sessionEnded") });
       break;
     case "breakpoint":
-      // dlv 可能回报断点已验证状态，这里仅记录，不影响 UI。
+      // dlv may report breakpoint verified status; record only, no UI impact.
       break;
   }
 }
 
-// ---------- 断点 ----------
+// ---------- Breakpoints ----------
 
 export async function toggleBreakpoint(absPath: string, line: number): Promise<void> {
   const lines = [...(debug.breakpoints[absPath] ?? [])];
@@ -179,7 +181,7 @@ export async function toggleBreakpoint(absPath: string, line: number): Promise<v
   if (idx >= 0) lines.splice(idx, 1);
   else lines.push(line);
   debug.breakpoints[absPath] = lines.sort((a, b) => a - b);
-  // 调试进行中改断点需实时同步给 dlv。
+  // Breakpoint changes during a session must sync to dlv in real time.
   if (debug.status === "running" || debug.status === "stopped") {
     await sendBreakpoints(absPath);
   }
@@ -194,19 +196,19 @@ async function sendBreakpoints(absPath: string): Promise<void> {
   });
 }
 
-// ---------- 启动 / 停止 ----------
+// ---------- Start / stop ----------
 
 export async function startDebug(opts?: { mode?: string }): Promise<void> {
   await fetchStatus();
   if (!debug.dlvInstalled) {
     debug.status = "error";
-    debug.error = "未安装 delve（dlv）。请先：go install github.com/go-delve/delve/cmd/dlv@latest";
+    debug.error = t("dbgConsole.dlvMissing");
     return;
   }
   const root = absRoot();
   if (!root) {
     debug.status = "error";
-    debug.error = "尚未打开工作区，无法调试";
+    debug.error = t("dbgConsole.noWorkspace");
     return;
   }
   const bps: { path: string; lines: number[] }[] = Object.entries(debug.breakpoints).map(
@@ -229,13 +231,13 @@ export async function startDebug(opts?: { mode?: string }): Promise<void> {
     const d = await r.json();
     if (!d.ok) {
       debug.status = "error";
-      debug.error = d.error || "启动调试失败";
+      debug.error = d.error || t("dbgConsole.startFailed");
       return;
     }
     ensureEvents();
   } catch (err) {
     debug.status = "error";
-    debug.error = err instanceof Error ? err.message : "启动调试失败";
+    debug.error = err instanceof Error ? err.message : t("dbgConsole.startFailed");
   }
 }
 
@@ -243,7 +245,7 @@ export async function stopDebug(): Promise<void> {
   try {
     await fetch(`${API}/debug/stop`, { method: "POST" });
   } catch {
-    /* 忽略 */
+    /* ignore */
   }
   debug.status = "idle";
   debug.frames = [];
@@ -256,25 +258,44 @@ export async function stopDebug(): Promise<void> {
   }
 }
 
-// ---------- 控制 ----------
+// ---------- Control ----------
+
+// Guard for debug control operations: only send DAP requests when a session is
+// active and paused/running, avoiding pointless backend calls and errors in idle/exited state.
+function assertDebugControl(): boolean {
+  if (debug.status !== "running" && debug.status !== "stopped") {
+    debug.console.push({ kind: "info", text: t("dbgConsole.guardNoSession") });
+    return false;
+  }
+  if (!debug.threadId) {
+    debug.console.push({ kind: "info", text: t("dbgConsole.guardNoThread") });
+    return false;
+  }
+  return true;
+}
 
 export function continueRun(): Promise<void> {
+  if (!assertDebugControl()) return Promise.resolve();
   return dapPost("continue", { threadId: debug.threadId }).then(() => {});
 }
 export function pause(): Promise<void> {
+  if (!assertDebugControl()) return Promise.resolve();
   return dapPost("pause", { threadId: debug.threadId }).then(() => {});
 }
 export function stepOver(): Promise<void> {
+  if (!assertDebugControl()) return Promise.resolve();
   return dapPost("next", { threadId: debug.threadId }).then(() => {});
 }
 export function stepIn(): Promise<void> {
+  if (!assertDebugControl()) return Promise.resolve();
   return dapPost("stepIn", { threadId: debug.threadId }).then(() => {});
 }
 export function stepOut(): Promise<void> {
+  if (!assertDebugControl()) return Promise.resolve();
   return dapPost("stepOut", { threadId: debug.threadId }).then(() => {});
 }
 
-// ---------- 状态刷新 ----------
+// ---------- State refresh ----------
 
 async function refreshThreadsAndStack(): Promise<void> {
   try {
@@ -286,7 +307,7 @@ async function refreshThreadsAndStack(): Promise<void> {
       await refreshStackTrace(tid);
     }
   } catch {
-    /* 忽略 */
+    /* ignore */
   }
 }
 
@@ -338,13 +359,13 @@ export async function refreshVariables(
   } else if (expr !== undefined) {
     const entry = debug.watch.find((w) => w.expression === expr);
     if (entry) {
-      entry.result = list.length ? list.map((v) => `${v.name} = ${v.value}`).join("\n") : "(空)";
+      entry.result = list.length ? list.map((v) => `${v.name} = ${v.value}`).join("\n") : t("dbgConsole.empty");
       entry.variablesReference = ref;
     }
   }
 }
 
-// 展开结构化变量（variablesReference>0）时拉取子成员。
+// Fetch child members when expanding a structured variable (variablesReference > 0).
 export async function expandVariable(ref: number): Promise<DapVariable[]> {
   const va = await dapPost("variables", { variablesReference: ref });
   return (va.variables ?? []).map((v: any) => ({
@@ -356,7 +377,7 @@ export async function expandVariable(ref: number): Promise<DapVariable[]> {
   }));
 }
 
-// ---------- 监视 ----------
+// ---------- Watch ----------
 
 export async function addWatch(expression: string): Promise<void> {
   const expr = expression.trim();
@@ -374,7 +395,7 @@ export async function removeWatch(expression: string): Promise<void> {
 export async function evaluateWatch(entry: WatchEntry): Promise<void> {
   const frameId = debug.frames[0]?.id;
   if (frameId == null) {
-    entry.error = "当前没有暂停的调用栈";
+    entry.error = t("dbgConsole.watchNoStack");
     return;
   }
   try {
@@ -391,26 +412,26 @@ export async function evaluateWatch(entry: WatchEntry): Promise<void> {
       entry.error = undefined;
     }
   } catch (err) {
-    entry.error = err instanceof Error ? err.message : "求值失败";
+    entry.error = err instanceof Error ? err.message : t("dbgConsole.watchEvalFailed");
   }
 }
 
-// 调试控制台 REPL：在暂停时计算表达式。
+// Debug console REPL: evaluates expressions while paused.
 export async function replEvaluate(expression: string): Promise<void> {
   const expr = expression.trim();
   if (!expr) return;
   const frameId = debug.frames[0]?.id;
   debug.console.push({ kind: "input", text: expr });
   if (frameId == null) {
-    debug.console.push({ kind: "info", text: "当前没有暂停的调用栈，无法求值" });
+    debug.console.push({ kind: "info", text: t("dbgConsole.evalNoStack") });
     return;
   }
   try {
     const res = await dapPost("evaluate", { expression: expr, frameId, context: "repl" });
     const out = res.result != null ? String(res.result) : "";
-    debug.console.push({ kind: "console", text: out || "(空)" });
+    debug.console.push({ kind: "console", text: out || t("dbgConsole.empty") });
   } catch (err) {
-    debug.console.push({ kind: "stderr", text: err instanceof Error ? err.message : "求值失败" });
+    debug.console.push({ kind: "stderr", text: err instanceof Error ? err.message : t("dbgConsole.watchEvalFailed") });
   }
 }
 

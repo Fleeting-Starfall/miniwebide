@@ -184,6 +184,7 @@ func (s *dapSession) readLoop(r io.Reader) {
 			}
 			s.setStatus("exited", "")
 			s.events.pub(dapMessage{Type: "event", Event: "terminated"})
+			clearSession(s)
 			return
 		}
 		switch msg.Type {
@@ -488,12 +489,12 @@ func handleDebugStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "status": "starting"})
 }
 
-func handleDebugStop(_ http.ResponseWriter, _ *http.Request) {
+func handleDebugStop(w http.ResponseWriter, _ *http.Request) {
 	dapMu.Lock()
 	s := dapSess
 	dapMu.Unlock()
 	if s == nil {
-		writeJSON(nil, map[string]any{"ok": true, "status": "idle"})
+		writeJSON(w, map[string]any{"ok": true, "status": "idle"})
 		return
 	}
 	// 先礼貌地发 disconnect，再强杀进程兜底。
@@ -501,6 +502,22 @@ func handleDebugStop(_ http.ResponseWriter, _ *http.Request) {
 		_, _ = s.request("disconnect", b, 5*time.Second)
 	}
 	s.kill()
+	writeJSON(w, map[string]any{"ok": true, "status": "exited"})
+}
+
+// clearSession 在会话读循环结束时把全局 dapSess 清空并广播 idle，
+// 避免状态永久停在 exited/error、以及旧 sseHub 与 goroutine 泄漏。
+func clearSession(s *dapSession) {
+	dapMu.Lock()
+	if dapSess == s {
+		dapSess = nil
+	}
+	dapMu.Unlock()
+	s.events.pub(dapMessage{
+		Type:  "event",
+		Event: "lumen/status",
+		Body:  mustJSON(map[string]any{"status": "idle", "error": ""}),
+	})
 }
 
 func handleDebugRequest(w http.ResponseWriter, r *http.Request) {

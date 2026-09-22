@@ -1,5 +1,5 @@
-// File System Access API 在所用 TS 版本的 DOM lib 里还不完整，这里补上缺的声明。
-// 仅用于类型检查，不影响运行时（浏览器原生提供这些能力）。
+// The File System Access API is incomplete in this TS version's DOM lib; add the missing declarations.
+// Types only, no runtime impact (the browser provides these natively).
 
 type FileSystemPermissionMode = "read" | "readwrite";
 

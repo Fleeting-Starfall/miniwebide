@@ -1,10 +1,10 @@
 <template>
   <div v-if="store.commandOpen" class="overlay" @mousedown.self="close">
-    <div class="palette" role="dialog" aria-label="命令面板">
+    <div class="palette" role="dialog" :aria-label="t('commandPalette.title')">
       <input
         ref="input"
         v-model="query"
-        placeholder="输入命令…"
+        :placeholder="t('commandPalette.placeholder')"
         @keydown="onKey"
       />
       <ul>
@@ -26,6 +26,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { execute, listCommands } from "@/services/commands";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const query = ref("");
@@ -36,8 +37,12 @@ const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
   const all = listCommands();
   if (!q) return all;
-  return all.filter((item) => item.title.toLowerCase().includes(q) || item.id.toLowerCase().includes(q));
+  return all.filter((item) => titleOf(item).toLowerCase().includes(q) || item.id.toLowerCase().includes(q));
 });
+
+function titleOf(item: { title: string | (() => string) }): string {
+  return typeof item.title === "function" ? item.title() : item.title;
+}
 
 watch(
   () => store.commandOpen,

@@ -9,17 +9,43 @@ import {
   refreshDir,
 } from "@/services/fileService";
 import { closeTab } from "@/services/editorService";
+import { t } from "@/i18n";
 
 type MenuState = { entry: DirEntry; x: number; y: number } | null;
 
-// 文件树管理交互的全局状态：右键菜单 / 内联新建 / 内联重命名。
-// 用模块级 reactive 让递归的 FileTree 实例共享同一份交互态，避免多实例冲突。
+// Global state for file-tree interactions: context menu / inline create / inline rename.
+// A module-level reactive lets recursive FileTree instances share one interaction state, avoiding conflicts.
 export const tree = reactive({
   menu: null as MenuState,
   creating: null as { parent: string; kind: "file" | "directory" } | null,
   renaming: null as { path: string; value: string } | null,
   selectedDir: "" as string,
 });
+
+// Shared "expanded directories" set: originally per-level local state in FileTree;
+// hoisted to shared so revealInExplorer can expand all ancestor directories at once.
+export const expanded = reactive(new Set<string>());
+
+export function setExpanded(path: string, on: boolean): void {
+  if (on) expanded.add(path);
+  else expanded.delete(path);
+}
+
+// Reveal a path in the explorer (including all ancestors); used by "Reveal in Explorer".
+export async function revealPath(path: string): Promise<void> {
+  const segs = path.split("/").filter(Boolean);
+  if (segs.length === 0) return;
+  let cur = "";
+  for (const seg of segs) {
+    cur = cur ? `${cur}/${seg}` : seg;
+    if (!expanded.has(cur)) expanded.add(cur);
+    try {
+      await refreshDir(cur);
+    } catch {
+      /* The directory may not be loaded yet; FileTree loads on mount */
+    }
+  }
+}
 
 function parentOf(p: string): string {
   return p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
@@ -91,8 +117,8 @@ export async function removeEntry(entry: DirEntry): Promise<void> {
   tree.menu = null;
   const msg =
     entry.kind === "directory"
-      ? `确定删除文件夹「${entry.name}」及其全部内容？此操作不可撤销。`
-      : `确定删除文件「${entry.name}」？此操作不可撤销。`;
+      ? t("tree.confirmDeleteFolder", { name: entry.name })
+      : t("tree.confirmDeleteFile", { name: entry.name });
   if (!window.confirm(msg)) return;
   try {
     await deletePath(entry.path);

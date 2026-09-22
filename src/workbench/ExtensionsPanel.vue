@@ -1,6 +1,6 @@
 <template>
   <div class="ext app-scroll">
-    <p class="hint">已安装的扩展。启用后可从命令面板（⌘⇧P）运行其命令；禁用后命令不再生效。</p>
+    <p class="hint">{{ t("extensions.hint") }}</p>
 
     <div v-for="e in extensionStates" :key="e.id" class="card">
       <div class="row">
@@ -16,12 +16,13 @@
       </div>
     </div>
 
-    <p class="foot">内置扩展 {{ extensionStates.length }} 个。扩展宿主支持贡献命令型扩展。</p>
+    <p class="foot">{{ t("extensions.foot", { count: extensionStates.length }) }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
 import { extensionStates, setExtensionEnabled } from "@/services/extensionRegistry";
+import { t } from "@/i18n";
 
 function toggle(id: string, enabled: boolean) {
   setExtensionEnabled(id, enabled);

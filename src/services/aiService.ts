@@ -1,3 +1,5 @@
+import { t } from "@/i18n";
+
 export type ChatRole = "system" | "user" | "assistant";
 
 export type ChatMessage = {
@@ -5,8 +7,9 @@ export type ChatMessage = {
   content: string;
 };
 
-// 把对话流式发给后端 /api/ai/chat（后端再代理到 OpenAI 兼容的 Chat Completions），
-// 增量回调每个 token。后端以 SSE 透传，这里解析 data: 行。
+// Streams the conversation to the backend /api/ai/chat (which proxies to an
+// OpenAI-compatible Chat Completions endpoint), delivering each token through
+// the onDelta callback. The backend relays over SSE; this parses data: lines.
 export async function streamChat(
   messages: ChatMessage[],
   opts: { key: string; model?: string; base?: string },
@@ -47,14 +50,14 @@ export async function streamChat(
         const delta: string = json.choices?.[0]?.delta?.content ?? "";
         if (delta) onDelta(delta);
       } catch {
-        // 非 JSON 的 keepalive 行，忽略
+        // Non-JSON keepalive lines are ignored
       }
     }
   }
 }
 
 function parseError(text: string): string {
-  if (!text) return "AI 服务调用失败";
+  if (!text) return t("aiErrors.callFailed");
   try {
     const j = JSON.parse(text);
     return j.error ?? j.message ?? text;

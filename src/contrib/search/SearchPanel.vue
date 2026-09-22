@@ -6,7 +6,7 @@
           type="button"
           class="twist-btn"
           :class="{ on: search.showReplace }"
-          title="在文件中替换"
+          :title="t('search.replaceToggle')"
           @click="search.showReplace = !search.showReplace"
         >
           <Icon name="chevron" :size="12" />
@@ -15,7 +15,7 @@
         <input
           ref="input"
           v-model="search.term"
-          placeholder="在工作区中搜索"
+          :placeholder="t('search.searchWorkspace')"
           spellcheck="false"
           @keydown.enter.prevent="runNow"
         />
@@ -23,7 +23,7 @@
           v-if="search.term"
           class="clear"
           type="button"
-          title="清空"
+          :title="t('search.clear')"
           @click="search.term = ''"
         >
           <Icon name="close" :size="11" />
@@ -33,7 +33,7 @@
         <button
           type="button"
           :class="{ on: search.caseSensitive }"
-          title="区分大小写"
+          :title="t('search.caseSensitive')"
           @click="search.caseSensitive = !search.caseSensitive"
         >
           Aa
@@ -41,7 +41,7 @@
         <button
           type="button"
           :class="{ on: search.regex }"
-          title="使用正则表达式"
+          :title="t('search.regex')"
           @click="search.regex = !search.regex"
         >
           .*
@@ -50,7 +50,7 @@
           v-if="search.inProgress"
           class="running"
           type="button"
-          title="停止"
+          :title="t('search.stop')"
           @click="cancelSearch()"
         >
           <Icon name="close" :size="12" />
@@ -63,7 +63,7 @@
         <Icon name="replace" :size="13" />
         <input
           v-model="search.replaceText"
-          placeholder="替换为"
+          :placeholder="t('search.replaceWith')"
           spellcheck="false"
           @keydown.enter.prevent="replaceAll"
         />
@@ -72,10 +72,10 @@
         type="button"
         class="replace-btn"
         :disabled="search.replaceBusy || !search.term || search.replaceText === search.term"
-        title="在工作区所有匹配处替换"
+        :title="t('search.replaceWorkspace')"
         @click="replaceAll"
       >
-        {{ search.replaceBusy ? "替换中…" : "全部替换" }}
+        {{ search.replaceBusy ? t("search.replacing") : t("search.replaceAll") }}
       </button>
     </div>
 
@@ -111,7 +111,7 @@
       </div>
 
       <p v-if="!search.term && !search.results.length" class="empty">
-        按名称或内容搜索当前打开的目录。node_modules、.git 等会被跳过。
+        {{ t("search.emptyHint") }}
       </p>
     </div>
   </div>
@@ -123,6 +123,7 @@ import Icon from "@/ui/Icon.vue";
 import { openAt } from "@/services/editorService";
 import { cancelSearch, runReplace, runSearch, search, type SearchMatch } from "@/services/searchService";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const input = ref<HTMLInputElement | null>(null);
@@ -161,11 +162,16 @@ function preview(m: SearchMatch) {
 
 const statusText = computed(() => {
   if (search.error) return search.error;
-  if (search.inProgress) return `正在搜索… 已扫描 ${search.filesScanned} 个文件`;
+  if (search.inProgress) return t("search.searching", { count: search.filesScanned });
   if (!search.term) return "";
-  if (search.results.length === 0) return "未找到匹配";
-  const more = search.truncated ? "（已到上限，结果可能不完整）" : "";
-  return `在 ${search.results.length} 个文件中找到 ${search.totalMatches} 处匹配 · 扫描 ${search.filesScanned} 个文件${more}`;
+  if (search.results.length === 0) return t("search.noMatches");
+  const extra = search.truncated ? t("search.truncated") : "";
+  return t("search.foundSummary", {
+    files: search.results.length,
+    matches: search.totalMatches,
+    count: search.filesScanned,
+    extra,
+  });
 });
 
 function runNow() {
@@ -175,14 +181,14 @@ function runNow() {
 const replaceText = computed(() => {
   const r = search.replaceResult;
   if (!r) return "";
-  if (r.error) return "替换失败：" + r.error;
-  const more = r.truncated ? "（已到上限，结果可能不完整）" : "";
+  if (r.error) return t("search.replaceFailed", { error: r.error });
+  const extra = r.truncated ? t("search.truncated") : "";
   return r.dryRun
-    ? `将替换 ${r.count} 处（${r.filesChanged} 个文件）${more}`
-    : `已在 ${r.filesChanged} 个文件中替换 ${r.count} 处${more}`;
+    ? t("search.replacePreview", { count: r.count, files: r.filesChanged, extra })
+    : t("search.replaceDone", { count: r.count, files: r.filesChanged, extra });
 });
 
-// 在文件中替换：先 dryRun 预览数量，再让用户确认，最后真实替换（破坏性）。
+// Replace in files: dry-run first to preview the count, ask the user, then apply for real (destructive).
 async function replaceAll() {
   const term = search.term.trim();
   if (!term || search.replaceBusy) return;
@@ -190,7 +196,7 @@ async function replaceAll() {
   if (preview.error) return;
   if (preview.count === 0) return;
   const ok = window.confirm(
-    `确定要在工作区的 ${preview.filesChanged} 个文件中替换 ${preview.count} 处「${term}」吗？此操作不可撤销。`,
+    t("search.replaceConfirm", { files: preview.filesChanged, count: preview.count, term }),
   );
   if (!ok) return;
   await runReplace(false);

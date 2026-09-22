@@ -4,7 +4,7 @@
       <div v-for="(l, i) in termLines" :key="i" class="line" :class="{ prompt: l.startsWith('$ ') }">
         {{ l === "" ? " " : l }}
       </div>
-      <div v-if="!termConnected" class="disconnected">终端未连接（后端未启动或未设置工作目录）。</div>
+      <div v-if="!termConnected" class="disconnected">{{ t("terminal.disconnected") }}</div>
     </div>
 
     <form class="input" @submit.prevent="run">
@@ -15,17 +15,18 @@
         type="text"
         spellcheck="false"
         autocomplete="off"
-        placeholder="输入 shell 命令，回车执行（如 git status、npm run build）"
+        placeholder="{{ t('terminal.placeholder') }}"
         @keydown.up.prevent="historyPrev"
         @keydown.down.prevent="historyNext"
       />
-      <button type="button" class="clear" title="清屏" @click="clearTerm">清屏</button>
+      <button type="button" class="clear" :title="t('terminal.clear')" @click="clearTerm">{{ t("terminal.clear") }}</button>
     </form>
   </div>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from "vue";
+import { t } from "@/i18n";
 import { clearTerm, connectTerm, disconnectTerm, sendTerm, termConnected, termLines } from "@/services/termService";
 
 const cmd = ref("");

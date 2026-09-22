@@ -1,13 +1,13 @@
 <template>
   <div class="git app-scroll">
-    <!-- 分支区 -->
+    <!-- Branch section -->
     <div class="branch">
       <Icon name="git" :size="14" />
       <select class="br-select" :value="git.branch" @change="onBranchChange">
         <option v-for="b in branchList" :key="b" :value="b">{{ b }}</option>
       </select>
-      <button class="br-new" type="button" title="新建分支" @click="showNew = !showNew">
-        <Icon name="plus" :size="13" /> 新建分支
+      <button class="br-new" type="button" :title="t('git.newBranch')" @click="showNew = !showNew">
+        <Icon name="plus" :size="13" /> {{ t("git.newBranch") }}
       </button>
     </div>
 
@@ -15,23 +15,26 @@
       <input
         v-model="newName"
         class="nb-input"
-        placeholder="分支名，如 feature-x"
+        :placeholder="t('git.branchPlaceholder')"
         @keyup.enter="createBranchAction"
       />
       <button class="nb-go" type="button" :disabled="!newName.trim()" @click="createBranchAction">
-        创建
+        {{ t("git.create") }}
       </button>
     </div>
 
     <div v-if="branchError" class="err">{{ branchError }}</div>
 
-    <!-- 加载 / 错误 -->
-    <div v-if="git.loading" class="muted">加载中…</div>
+    <!-- Loading / error -->
+    <div v-if="git.loading" class="muted">{{ t("git.loading") }}</div>
     <div v-if="git.error" class="err">{{ git.error }}</div>
+    <p v-if="!git.loading && !git.error && !git.isRepo" class="muted">
+      {{ t("git.notRepo") }}
+    </p>
 
-    <!-- 改动列表 -->
+    <!-- Changes list -->
     <section v-if="!git.loading && git.files.length" class="block">
-      <h3>更改（{{ git.files.length }}）</h3>
+      <h3>{{ t("git.changes", { count: git.files.length }) }}</h3>
       <div v-for="f in git.files" :key="f.path" class="file">
         <button class="row" type="button" @click="toggleDiff(f.path)">
           <span class="st" :class="statusClass(f.status)">{{ badge(f.status) }}</span>
@@ -41,10 +44,10 @@
         <button
           class="stage"
           type="button"
-          :title="isStaged(f.status) ? '取消暂存' : '暂存'"
+          :title="isStaged(f.status) ? t('git.unstage') : t('git.stage')"
           @click.stop="toggleStage(f)"
         >
-          {{ isStaged(f.status) ? "取消暂存" : "暂存" }}
+          {{ isStaged(f.status) ? t("git.unstage") : t("git.stage") }}
         </button>
 
         <pre v-if="openDiff === f.path" class="diff" :class="{ loading: diffLoading }"><code><span
@@ -55,28 +58,28 @@
         >{{ ln.text }}</span></code></pre>
       </div>
     </section>
-    <p v-else-if="!git.loading && !git.error" class="muted">工作区干净，没有未提交的更改。</p>
+    <p v-else-if="!git.loading && !git.error && git.isRepo" class="muted">{{ t("git.clean") }}</p>
 
-    <!-- 提交 -->
+    <!-- Commit -->
     <section class="block commit">
       <textarea
         v-model="message"
-        placeholder="提交信息（勾选的文件将被提交；未勾选的暂存改动也会被提交）"
+        :placeholder="t('git.commitPlaceholder')"
         rows="3"
       />
-      <button class="primary" type="button" :disabled="!message.trim() || git.loading" @click="doCommit">
-        提交
+      <button class="primary" type="button" :disabled="!message.trim() || git.loading || !git.isRepo" @click="doCommit">
+        {{ t("git.commit") }}
       </button>
     </section>
 
-    <!-- 最近提交 -->
+    <!-- Recent commits -->
     <section class="block">
-      <h3>最近提交</h3>
+      <h3>{{ t("git.recentCommits") }}</h3>
       <div v-for="c in git.commits" :key="c.hash" class="cm">
         <div class="msg">{{ c.message }}</div>
         <div class="meta">{{ c.author }} · {{ c.date }} · {{ c.hash.slice(0, 7) }}</div>
       </div>
-      <p v-if="!git.commits.length" class="muted">暂无提交记录</p>
+      <p v-if="!git.commits.length" class="muted">{{ git.isRepo ? t("git.noCommits") : t("git.noCommitsNoRepo") }}</p>
     </section>
   </div>
 </template>
@@ -94,6 +97,7 @@ import {
   setStaged,
   switchBranch as apiSwitchBranch,
 } from "@/services/gitService";
+import { t } from "@/i18n";
 
 const message = ref("");
 const showNew = ref(false);
@@ -106,7 +110,7 @@ const diffLoading = ref(false);
 
 const branchList = ref<string[]>([]);
 
-// 把 status 字符串归并成一个用于着色的子类
+// Coalesce the status string into a coloring subclass
 function statusClass(status: string): string {
   if (status.startsWith("M")) return "M";
   if (status.startsWith("A")) return "A";
@@ -132,7 +136,7 @@ async function loadBranches() {
     branchList.value = info.branches.length ? info.branches : info.current ? [info.current] : [];
     if (info.current) git.branch = info.current;
   } catch {
-    /* 分支信息是非关键的，失败不影响其余功能 */
+    /* Branch info is non-critical; failures do not affect the rest */
   }
 }
 
@@ -187,7 +191,7 @@ async function showDiff(path: string) {
   diffText.value = "";
   try {
     const d = await getDiff(path);
-    diffText.value = d.text || "（无差异，或文件为未跟踪新增）";
+    diffText.value = d.text || t("git.noDiff");
   } catch (err) {
     diffText.value = err instanceof Error ? err.message : String(err);
   } finally {

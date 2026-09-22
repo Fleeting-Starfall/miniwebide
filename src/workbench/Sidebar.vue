@@ -3,13 +3,13 @@
     <div class="head">
       <span>{{ title }}</span>
       <div v-if="store.activity === 'explorer'" class="tools">
-        <button type="button" title="新建文件" @click="newFile">
+        <button type="button" :title="t('sidebar.newFile')" @click="newFile">
           <Icon name="plus" :size="14" />
         </button>
-        <button type="button" title="新建文件夹" @click="newFolder">
+        <button type="button" :title="t('sidebar.newFolder')" @click="newFolder">
           <Icon name="folder-plus" :size="14" />
         </button>
-        <button type="button" title="刷新" @click="refresh">
+        <button type="button" :title="t('sidebar.refresh')" @click="refresh">
           <Icon name="refresh" :size="14" />
         </button>
       </div>
@@ -17,14 +17,14 @@
 
     <div v-if="store.activity === 'explorer'" class="body app-scroll">
       <div v-if="!files.supported" class="hint">
-        没有可用的存储后端。请先启动 lumen-server 本地后端（见 server/ 目录），或改用支持 File System Access 的 Chrome / Edge。
+        {{ t("sidebar.noBackend") }}
       </div>
       <div v-else-if="files.needsGesture" class="hint">
-        <p>找到上次的文件夹「{{ files.rootName }}」，需要你再点一次以恢复读写权限。</p>
-        <button class="primary" type="button" @click="resumeFolder()">授权并打开</button>
+        <p>{{ t("sidebar.resumeTitle", { name: files.rootName }) }}</p>
+        <button class="primary" type="button" @click="resumeFolder()">{{ t("sidebar.resumeButton") }}</button>
       </div>
       <div v-else-if="!files.open" class="hint">
-        还没有工作区。打开一个目录后，编辑会直接写回磁盘（{{ files.modeLabel }}）。
+        {{ t("sidebar.noWorkspace", { mode: files.modeLabel }) }}
       </div>
       <FileTree v-else path="" />
       <p v-if="files.error" class="error">{{ files.error }}</p>
@@ -65,18 +65,19 @@ import DebugPanel from "@/workbench/DebugPanel.vue";
 import { files, refreshDir, resumeFolder } from "@/services/fileService";
 import { beginCreate, tree } from "@/stores/treeInteractions";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 
 const title = computed(() => {
-  if (store.activity === "explorer") return files.rootName || "资源管理器";
-  if (store.activity === "search") return "搜索";
-  if (store.activity === "settings") return "设置";
-  if (store.activity === "git") return "源代码管理";
-  if (store.activity === "ai") return "AI 助手";
-  if (store.activity === "outline") return "大纲";
-  if (store.activity === "debug") return "运行和调试";
-  return "扩展";
+  if (store.activity === "explorer") return files.rootName || t("activity.explorer");
+  if (store.activity === "search") return t("activity.search");
+  if (store.activity === "settings") return t("activity.settings");
+  if (store.activity === "git") return t("activity.git");
+  if (store.activity === "ai") return t("activity.ai");
+  if (store.activity === "outline") return t("activity.outline");
+  if (store.activity === "debug") return t("activity.debug");
+  return t("activity.extensions");
 });
 
 const placeholder = computed(() => {

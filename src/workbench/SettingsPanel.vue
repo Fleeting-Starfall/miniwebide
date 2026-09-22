@@ -1,123 +1,130 @@
 <template>
   <div class="settings app-scroll">
     <section class="group">
-      <h3>外观</h3>
+      <h3>{{ t("settings.appearance") }}</h3>
       <div class="row">
-        <label>颜色主题</label>
-        <div class="seg seg-4">
-          <button :class="{ on: store.theme === 'night' }" type="button" @click="store.applyTheme('night')">夜间</button>
-          <button :class="{ on: store.theme === 'day' }" type="button" @click="store.applyTheme('day')">日间</button>
-          <button :class="{ on: store.theme === 'light' }" type="button" @click="store.applyTheme('light')">明亮</button>
-          <button :class="{ on: store.theme === 'system' }" type="button" @click="store.applyTheme('system')">跟随系统</button>
+        <label>{{ t("settings.language") }}</label>
+        <div class="seg">
+          <button :class="{ on: locale === 'en' }" type="button" @click="setLocale('en')">English</button>
+          <button :class="{ on: locale === 'zh-CN' }" type="button" @click="setLocale('zh-CN')">中文</button>
         </div>
       </div>
-      <p class="hint">「明亮」为纯白高对比主题；「跟随系统」按 macOS / 系统外观自动切换深浅。</p>
+      <div class="row">
+        <label>{{ t("settings.colorTheme") }}</label>
+        <div class="seg seg-4">
+          <button :class="{ on: store.theme === 'night' }" type="button" @click="store.applyTheme('night')">{{ t("settings.themeNight") }}</button>
+          <button :class="{ on: store.theme === 'day' }" type="button" @click="store.applyTheme('day')">{{ t("settings.themeDay") }}</button>
+          <button :class="{ on: store.theme === 'light' }" type="button" @click="store.applyTheme('light')">{{ t("settings.themeLight") }}</button>
+          <button :class="{ on: store.theme === 'system' }" type="button" @click="store.applyTheme('system')">{{ t("settings.themeSystem") }}</button>
+        </div>
+      </div>
+      <p class="hint">{{ t("settings.themeHint") }}</p>
     </section>
 
     <section class="group">
-      <h3>编辑器</h3>
+      <h3>{{ t("settings.editor") }}</h3>
       <div class="row">
-        <label>字体大小</label>
+        <label>{{ t("settings.fontSize") }}</label>
         <div class="num">
           <input v-model.number="s.fontSize" type="range" min="10" max="22" step="1" />
           <span class="val">{{ s.fontSize }}px</span>
         </div>
       </div>
       <div class="row">
-        <label>行高</label>
+        <label>{{ t("settings.lineHeight") }}</label>
         <div class="num">
           <input v-model.number="s.lineHeight" type="range" min="18" max="32" step="1" />
           <span class="val">{{ s.lineHeight }}px</span>
         </div>
       </div>
       <div class="row">
-        <label>Tab 大小</label>
+        <label>{{ t("settings.tabSize") }}</label>
         <div class="seg">
           <button :class="{ on: s.tabSize === 2 }" type="button" @click="s.tabSize = 2">2</button>
           <button :class="{ on: s.tabSize === 4 }" type="button" @click="s.tabSize = 4">4</button>
         </div>
       </div>
       <div class="row">
-        <label>自动换行</label>
+        <label>{{ t("settings.wordWrap") }}</label>
         <button class="toggle" :class="{ on: s.wordWrap }" type="button" @click="s.wordWrap = !s.wordWrap">
           <span class="knob" />
         </button>
       </div>
       <div class="row">
-        <label>缩略图</label>
+        <label>{{ t("settings.minimap") }}</label>
         <button class="toggle" :class="{ on: s.minimap }" type="button" @click="s.minimap = !s.minimap">
           <span class="knob" />
         </button>
       </div>
       <div class="row">
-        <label>显示行号</label>
+        <label>{{ t("settings.lineNumbers") }}</label>
         <button class="toggle" :class="{ on: s.lineNumbers }" type="button" @click="s.lineNumbers = !s.lineNumbers">
           <span class="knob" />
         </button>
       </div>
       <div class="row">
-        <label>显示空白字符</label>
+        <label>{{ t("settings.renderWhitespace") }}</label>
         <button class="toggle" :class="{ on: s.renderWhitespace }" type="button" @click="s.renderWhitespace = !s.renderWhitespace">
           <span class="knob" />
         </button>
       </div>
       <div class="row">
-        <label>自动保存</label>
+        <label>{{ t("settings.autoSave") }}</label>
         <button class="toggle" :class="{ on: s.autoSave }" type="button" @click="s.autoSave = !s.autoSave">
           <span class="knob" />
         </button>
-        <span class="hint">改动后约 0.5 秒写回磁盘</span>
+        <span class="hint">{{ t("settings.autoSaveHint") }}</span>
       </div>
       <div class="row">
-        <label>自动保存延迟</label>
+        <label>{{ t("settings.autoSaveDelay") }}</label>
         <div class="num">
           <input v-model.number="s.autoSaveDelay" type="range" min="200" max="3000" step="100" />
           <span class="val">{{ s.autoSaveDelay }}ms</span>
         </div>
       </div>
       <div class="row">
-        <label>字体族</label>
+        <label>{{ t("settings.fontFamily") }}</label>
         <select v-model="s.fontFamily" class="select">
-          <option :value="monoIBM">等宽（IBM Plex Mono）</option>
-          <option :value="monoSys">等宽（系统默认）</option>
-          <option :value="sansSys">无衬线（系统 UI）</option>
+          <option :value="monoIBM">{{ t("settings.fontMonoIBM") }}</option>
+          <option :value="monoSys">{{ t("settings.fontMonoSys") }}</option>
+          <option :value="sansSys">{{ t("settings.fontSansSys") }}</option>
         </select>
       </div>
       <div class="row">
-        <label>光标样式</label>
+        <label>{{ t("settings.cursorStyle") }}</label>
         <select v-model="s.cursorStyle" class="select">
-          <option value="line">细线</option>
-          <option value="line-thin">极细线</option>
-          <option value="block">块状</option>
-          <option value="block-outline">空心块</option>
-          <option value="underline">下划线</option>
+          <option value="line">{{ t("settings.cursorLine") }}</option>
+          <option value="line-thin">{{ t("settings.cursorLineThin") }}</option>
+          <option value="block">{{ t("settings.cursorBlock") }}</option>
+          <option value="block-outline">{{ t("settings.cursorBlockOutline") }}</option>
+          <option value="underline">{{ t("settings.cursorUnderline") }}</option>
         </select>
       </div>
       <div class="row">
-        <label>光标闪烁</label>
+        <label>{{ t("settings.cursorBlinking") }}</label>
         <select v-model="s.cursorBlinking" class="select">
-          <option value="smooth">平滑</option>
-          <option value="blink">闪烁</option>
-          <option value="phase">相位</option>
-          <option value="expand">展开</option>
-          <option value="solid">常亮</option>
+          <option value="smooth">{{ t("settings.blinkSmooth") }}</option>
+          <option value="blink">{{ t("settings.blinkBlink") }}</option>
+          <option value="phase">{{ t("settings.blinkPhase") }}</option>
+          <option value="expand">{{ t("settings.blinkExpand") }}</option>
+          <option value="solid">{{ t("settings.blinkSolid") }}</option>
         </select>
       </div>
       <div class="row">
-        <label>平滑滚动</label>
+        <label>{{ t("settings.smoothScrolling") }}</label>
         <button class="toggle" :class="{ on: s.smoothScrolling }" type="button" @click="s.smoothScrolling = !s.smoothScrolling">
           <span class="knob" />
         </button>
       </div>
       <div class="row">
-        <label>列选择模式</label>
+        <label>{{ t("settings.columnSelection") }}</label>
         <button class="toggle" :class="{ on: s.columnSelection }" type="button" @click="s.columnSelection = !s.columnSelection">
           <span class="knob" />
         </button>
-        <span class="hint">按住 Alt 拖拽可选矩形区域</span>
+        <span class="hint">{{ t("settings.columnSelectionHint") }}</span>
       </div>
       <div class="row">
-        <label>缩进参考线</label>
+        <label>{{ t("settings.renderIndentGuides") }}</label>
         <button class="toggle" :class="{ on: s.renderIndentGuides }" type="button" @click="s.renderIndentGuides = !s.renderIndentGuides">
           <span class="knob" />
         </button>
@@ -125,29 +132,28 @@
     </section>
 
     <section class="group">
-      <h3>语言服务器（LSP）</h3>
+      <h3>{{ t("settings.lsp") }}</h3>
       <p class="hint">
-        Lumen 通过 Language Server Protocol 接入真实语言服务，提供跨语言的诊断、悬停、补全、跳转定义、重命名与符号大纲。
-        TypeScript / JavaScript 由 Monaco 内置服务提供，不在此列。
+        {{ t("settings.lspHint") }}
       </p>
       <div v-for="srv in lsp.servers" :key="srv.language" class="row lsp-row">
         <label :title="srv.path || ''">{{ srv.label }}</label>
-        <span v-if="!srv.available" class="lsp-tag off">未安装</span>
-        <span v-else-if="srv.running" class="lsp-tag on">运行中</span>
-        <span v-else class="lsp-tag ready">已安装</span>
+        <span v-if="!srv.available" class="lsp-tag off">{{ t("settings.lspNotInstalled") }}</span>
+        <span v-else-if="srv.running" class="lsp-tag on">{{ t("settings.lspRunning") }}</span>
+        <span v-else class="lsp-tag ready">{{ t("settings.lspInstalled") }}</span>
       </div>
       <div class="row">
         <label />
-        <button class="ghost" type="button" @click="reload">重新检测</button>
+        <button class="ghost" type="button" @click="reload">{{ t("settings.lspRescan") }}</button>
       </div>
       <p v-if="lsp.error" class="hint warn">{{ lsp.error }}</p>
       <p v-else-if="!lsp.servers.some((x) => x.available)" class="hint">
-        本机未检测到任何语言服务器。安装后点击「重新检测」即可启用，例如：
+        {{ t("settings.lspNone") }}
         <code>go install golang.org/x/tools/gopls@latest</code>
       </p>
     </section>
 
-    <p class="foot">设置保存在本机浏览器（localStorage），不随工作区。</p>
+    <p class="foot">{{ t("settings.foot") }}</p>
   </div>
 </template>
 
@@ -155,6 +161,7 @@
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { lsp, refreshLspServers } from "@/services/lspService";
+import { locale, setLocale, t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const s = useSettingsStore().settings;

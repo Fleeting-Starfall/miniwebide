@@ -2,26 +2,26 @@
   <div class="ai">
     <div class="config">
       <label class="fld">
-        <span>API Key</span>
-        <input v-model="ai.key" type="password" placeholder="sk-..." @change="saveAISettings()" />
+        <span>{{ t("ai.apiKey") }}</span>
+        <input v-model="ai.key" type="password" :placeholder="t('ai.keyPlaceholder')" @change="saveAISettings()" />
       </label>
       <div class="row2">
         <label class="fld">
-          <span>模型</span>
+          <span>{{ t("ai.model") }}</span>
           <input v-model="ai.model" type="text" @change="saveAISettings()" />
         </label>
         <label class="fld">
-          <span>Base URL</span>
+          <span>{{ t("ai.baseUrl") }}</span>
           <input v-model="ai.base" type="text" @change="saveAISettings()" />
         </label>
       </div>
-      <p class="note">密钥仅存于本机浏览器，经本地后端代理转发给 AI 服务商。</p>
+      <p class="note">{{ t("ai.note") }}</p>
     </div>
 
     <div ref="scroll" class="msgs app-scroll">
-      <p v-if="!ai.key" class="warn">先在上方填入 API Key 再开始对话。</p>
+      <p v-if="!ai.key" class="warn">{{ t("ai.keyWarn") }}</p>
       <div v-for="(m, i) in messages" :key="i" class="bubble" :class="m.role">
-        <div class="who">{{ m.role === "user" ? "你" : "AI" }}</div>
+        <div class="who">{{ m.role === "user" ? t("ai.you") : "AI" }}</div>
         <div class="body">{{ m.content }}<span v-if="m.thinking" class="cursor">▍</span></div>
       </div>
     </div>
@@ -30,10 +30,10 @@
       <textarea
         v-model="draft"
         rows="2"
-        placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"
+        :placeholder="t('ai.placeholder')"
         @keydown.enter.exact.prevent="send"
       />
-      <button type="submit" class="send" :disabled="busy || !ai.key">发送</button>
+      <button type="submit" class="send" :disabled="busy || !ai.key">{{ t("ai.send") }}</button>
     </form>
   </div>
 </template>
@@ -42,6 +42,7 @@
 import { nextTick, ref, watch } from "vue";
 import { ai, saveAISettings } from "@/stores/ai";
 import { streamChat, type ChatMessage } from "@/services/aiService";
+import { t } from "@/i18n";
 
 type UIMessage = ChatMessage & { thinking?: boolean };
 
@@ -70,7 +71,7 @@ async function send() {
       },
     );
   } catch (e) {
-    assistant.content += "\n\n[错误] " + (e instanceof Error ? e.message : String(e));
+    assistant.content += "\n\n[" + t("ai.error") + "] " + (e instanceof Error ? e.message : String(e));
   } finally {
     assistant.thinking = false;
     busy.value = false;

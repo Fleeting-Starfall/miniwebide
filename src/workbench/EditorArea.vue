@@ -30,7 +30,7 @@
             v-if="editors.groups.length > 1"
             class="grp-close"
             type="button"
-            title="关闭此编辑器组"
+            :title="t('editor.closeGroup')"
             @click.stop="closeGroup(group.id)"
           >
             <Icon name="close" :size="12" />
@@ -47,8 +47,8 @@
         <div class="stage">
           <Welcome v-if="editors.groups.length === 1 && !group.activePath" />
           <div v-else-if="!group.activePath" class="empty-group">
-            <p>这个编辑器组是空的</p>
-            <p class="hint">从文件树点开一个文件，或按 ⌘\ 把当前文件拆到这里</p>
+            <p>{{ t("editor.emptyGroup") }}</p>
+            <p class="hint">{{ t("editor.emptyGroupHint") }}</p>
           </div>
           <PreviewPane
             v-else-if="group.preview"
@@ -73,15 +73,15 @@
 
     <div v-if="ctx.show" class="ctx-backdrop" @click="hideCtx" @contextmenu.prevent="hideCtx" />
     <div v-if="ctx.show" class="ctx-menu" :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
-      <button type="button" class="ctx-item" @click="closeTab(ctx.path, ctx.groupId); hideCtx()">关闭</button>
-      <button type="button" class="ctx-item" @click="closeOthers(ctx.path, ctx.groupId); hideCtx()">关闭其他</button>
-      <button type="button" class="ctx-item" @click="closeToRight(ctx.path, ctx.groupId); hideCtx()">向右关闭</button>
-      <button type="button" class="ctx-item" @click="closeToLeft(ctx.path, ctx.groupId); hideCtx()">向左关闭</button>
+      <button type="button" class="ctx-item" @click="closeTab(ctx.path, ctx.groupId); hideCtx()">{{ t("editor.close") }}</button>
+      <button type="button" class="ctx-item" @click="closeOthers(ctx.path, ctx.groupId); hideCtx()">{{ t("editor.closeOthers") }}</button>
+      <button type="button" class="ctx-item" @click="closeToRight(ctx.path, ctx.groupId); hideCtx()">{{ t("editor.closeToRight") }}</button>
+      <button type="button" class="ctx-item" @click="closeToLeft(ctx.path, ctx.groupId); hideCtx()">{{ t("editor.closeToLeft") }}</button>
       <div class="ctx-sep" />
-      <button type="button" class="ctx-item" @click="void copyPath(ctx.path, false); hideCtx()">复制路径</button>
-      <button type="button" class="ctx-item" @click="void copyPath(ctx.path, true); hideCtx()">复制相对路径</button>
+      <button type="button" class="ctx-item" @click="void copyPath(ctx.path, false); hideCtx()">{{ t("editor.copyPath") }}</button>
+      <button type="button" class="ctx-item" @click="void copyPath(ctx.path, true); hideCtx()">{{ t("editor.copyRelativePath") }}</button>
       <div class="ctx-sep" />
-      <button type="button" class="ctx-item" @click="activate(ctx.path, ctx.groupId); splitRight(); hideCtx()">向右拆分</button>
+      <button type="button" class="ctx-item" @click="activate(ctx.path, ctx.groupId); splitRight(); hideCtx()">{{ t("editor.splitRight") }}</button>
     </div>
   </section>
 </template>
@@ -105,12 +105,13 @@ import {
   splitRight,
 } from "@/services/editorService";
 import { ref } from "vue";
+import { t } from "@/i18n";
 
 function onAux(path: string, groupId: string, event: MouseEvent) {
   if (event.button === 1) closeTab(path, groupId);
 }
 
-// 标签右键菜单：关闭/关闭其他/向右关闭/向左关闭/复制路径/复制相对路径/向右拆分。
+// Tab context menu: close / close others / close to the right / close to the left / copy path / copy relative path / split right.
 const ctx = ref<{ show: boolean; x: number; y: number; path: string; groupId: string }>({
   show: false,
   x: 0,

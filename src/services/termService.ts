@@ -1,7 +1,8 @@
 import { ref } from "vue";
+import { t } from "@/i18n";
 
-// 集成终端：通过 SSE 接收后端流式输出，POST 发送命令。
-// 后端以 sh -c 在工作目录中执行，实时管道 stdout/stderr。
+// Integrated terminal: receives streaming output from the backend over SSE, sends commands via POST.
+// The backend runs them with sh -c in the workspace directory, piping stdout/stderr in real time.
 
 export const termLines = ref<string[]>([]);
 export const termConnected = ref(false);
@@ -44,9 +45,9 @@ export async function sendTerm(cmd: string): Promise<void> {
       body: JSON.stringify({ cmd: text }),
     });
   } catch {
-    termLines.value.push("网络错误：无法连接到终端后端");
+    termLines.value.push(t("terminal.networkError"));
   } finally {
-    // 后端在命令结束后才回空行，这里给一个保守的释放
+    // The backend only sends a blank line after the command finishes; release conservatively here
     setTimeout(() => {
       termBusy.value = false;
     }, 50);

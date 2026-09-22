@@ -1,6 +1,6 @@
 export type Command = {
   id: string;
-  title: string;
+  title: string | (() => string);
   key?: string;
   run: () => void | Promise<void>;
 };

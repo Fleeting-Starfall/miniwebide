@@ -1,6 +1,6 @@
-// 扩展命令用到的纯文本变换函数，与 Monaco 解耦，便于 node 单测。
+// Pure-text transform functions used by extension commands, decoupled from Monaco for easy node unit tests.
 
-// UTF-8 安全的 Base64（浏览器 btoa 仅支持 Latin1，直接喂中文会抛错）。
+// UTF-8-safe Base64 (browser btoa only supports Latin1 and throws on Chinese input).
 export function utf8ToBase64(str: string): string {
   const bytes = new TextEncoder().encode(str);
   let bin = "";
@@ -15,7 +15,7 @@ export function base64ToUtf8(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-// 按行排序（保留原始换行风格，统一以 \n 输出）。
+// Sort lines (preserves the original newline style; output normalized to \n).
 export function sortLines(text: string): string {
   return text
     .split(/\r?\n/)
@@ -23,7 +23,7 @@ export function sortLines(text: string): string {
     .join("\n");
 }
 
-// 去除每行行尾空白（空格与 tab）。
+// Strip trailing whitespace (spaces and tabs) from each line.
 export function trimTrailingWhitespace(text: string): string {
   return text
     .split(/\r?\n/)
@@ -31,7 +31,7 @@ export function trimTrailingWhitespace(text: string): string {
     .join("\n");
 }
 
-// 把选区/当前行复制一份到下方：原始内容后追加一个换行再贴回原内容。
+// Duplicate the selection/current line below: append a newline to the original, then paste it back.
 export function duplicateText(text: string): string {
   return text + "\n" + text;
 }

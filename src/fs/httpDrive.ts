@@ -1,5 +1,6 @@
 import type { DirEntry, Drive, FileModel } from "@/fs/types";
 import { askRootPath } from "@/services/rootPicker";
+import { t } from "@/i18n";
 
 const API = "/api";
 
@@ -20,19 +21,20 @@ async function metaProbe(): Promise<Meta | null> {
   }
 }
 
-// 供 fileService 探测：本地后端是否可达
+// Probe helper for fileService: whether the local backend is reachable.
 export async function httpProbe(): Promise<boolean> {
   return (await metaProbe()) !== null;
 }
 
-// 通过本地 Go 后端（lumen-server）读写本机目录。不依赖任何浏览器专有 API，
-// 因此 Chrome / Edge / Safari / Firefox 都能用，且编辑直接落盘。
+// Reads/writes local directories through the Go backend (lumen-server).
+// It needs no browser-specific API, so Chrome / Edge / Safari / Firefox all
+// work, and edits land on disk immediately.
 export const httpDrive: Drive = {
   kind: "http",
-  label: "本地后端（直写磁盘）",
+  label: t("driveErrors.httpLabel"),
   persistent: true,
   supported() {
-    // 不需要浏览器能力检测，可达性由 fileService 探测决定
+    // No capability detection needed; reachability is probed by fileService.
     return true;
   },
   isOpen() {
@@ -54,13 +56,13 @@ export const httpDrive: Drive = {
     errMsg = "";
     const m = await metaProbe();
     if (m === null) {
-      errMsg = "连不上本地后端，请先启动 lumen-server（见 server/ 目录）。";
+      errMsg = t("driveErrors.backendUnreachable");
       return false;
     }
     if (m.needRoot) {
       const p = await askRootPath();
       if (!p) {
-        errMsg = "未选择目录";
+        errMsg = t("driveErrors.noDirSelected");
         return false;
       }
       try {
@@ -70,11 +72,11 @@ export const httpDrive: Drive = {
           body: JSON.stringify({ path: p }),
         });
         if (!r.ok) {
-          errMsg = (await r.text()) || "设置目录失败";
+          errMsg = (await r.text()) || t("driveErrors.setDirFailed");
           return false;
         }
       } catch {
-        errMsg = "设置目录失败，后端可能已关闭";
+        errMsg = t("driveErrors.backendClosed");
         return false;
       }
     }

@@ -1,5 +1,5 @@
-// 文件扩展名 → Monaco 语言 id（决定语法高亮 + 语言配置）。
-// 覆盖 Monaco basic-languages 支持的主流语言，打开即获高亮。
+// File extension -> Monaco language id (drives syntax highlighting + language config).
+// Covers the mainstream languages supported by Monaco basic-languages; highlighting works on open.
 const EXT_LANG: Record<string, string> = {
   // Web
   ts: "typescript",
@@ -20,13 +20,13 @@ const EXT_LANG: Record<string, string> = {
   json: "json",
   jsonc: "json",
   json5: "json",
-  // 标记 / 文档
+  // Markup / docs
   md: "markdown",
   markdown: "markdown",
   mdx: "markdown",
   rst: "rest",
   tex: "latex",
-  // 系统 / 脚本
+  // System / scripting
   py: "python",
   pyw: "python",
   rb: "ruby",
@@ -42,7 +42,7 @@ const EXT_LANG: Record<string, string> = {
   ps1: "powershell",
   bat: "bat",
   cmd: "bat",
-  // 编译型
+  // Compiled
   rs: "rust",
   go: "go",
   java: "java",
@@ -76,8 +76,8 @@ const EXT_LANG: Record<string, string> = {
   fsx: "fsharp",
   d: "d",
   nim: "nim",
-  zig: "rust", // 无原生 zig，回落到接近高亮
-  // 数据 / 配置
+  zig: "rust",  // no native zig; fall back to a close highlighter
+  // Data / config
   yml: "yaml",
   yaml: "yaml",
   toml: "ini",
@@ -93,7 +93,7 @@ const EXT_LANG: Record<string, string> = {
   graphql: "graphql",
   gql: "graphql",
   proto: "proto",
-  // 其他
+  // Other
   dockerfile: "dockerfile",
   tf: "hcl",
   tfvars: "hcl",
@@ -126,7 +126,7 @@ export function languageFromPath(path: string): string {
   return EXT_LANG[ext] ?? "plaintext";
 }
 
-// Monaco 语言 id → 状态栏友好名（对齐 VS Code 显示）。
+// Monaco language id -> status-bar friendly name (aligned with VS Code display).
 const LANG_NAME: Record<string, string> = {
   typescript: "TypeScript",
   javascript: "JavaScript",
@@ -188,7 +188,7 @@ export function languageName(id: string): string {
   return LANG_NAME[id] ?? (id ? id.charAt(0).toUpperCase() + id.slice(1) : "Plain Text");
 }
 
-// 文件图标规格：色块 + 短标签（仿 VS Code 文件图标）。
+// File icon spec: color block + short label (mimicking VS Code file icons).
 export type FileIconSpec = { label: string; color: string; fg: string };
 
 const ICON_SPEC: Record<string, FileIconSpec> = {

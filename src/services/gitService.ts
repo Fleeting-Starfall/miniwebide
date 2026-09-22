@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { t } from "@/i18n";
 
 export type GitFile = {
   path: string;
@@ -29,6 +30,7 @@ export const git = reactive({
   statusMap: new Map<string, string>(),
   error: "",
   loading: false,
+  isRepo: true,  // whether the current working directory is a git repository
 });
 
 export async function refreshGit(): Promise<void> {
@@ -39,6 +41,7 @@ export async function refreshGit(): Promise<void> {
       fetch("/api/git/status").then((r) => r.json()),
       fetch("/api/git/log").then((r) => r.json()),
     ]);
+    git.isRepo = (st.isRepo ?? true) && (lg.isRepo ?? true);
     git.branch = st.branch ?? "";
     git.files = st.files ?? [];
     git.commits = lg.commits ?? [];
@@ -46,7 +49,7 @@ export async function refreshGit(): Promise<void> {
     for (const f of git.files) map.set(f.path, f.status);
     git.statusMap = map;
   } catch (e) {
-    git.error = e instanceof Error ? e.message : "git 加载失败";
+    git.error = e instanceof Error ? e.message : t("gitErrors.loadFailed");
   } finally {
     git.loading = false;
   }
@@ -59,7 +62,7 @@ export async function commitChanges(message: string): Promise<void> {
     body: JSON.stringify({ message }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message ?? "提交失败");
+  if (!res.ok) throw new Error(data.message ?? t("gitErrors.commitFailed"));
   await refreshGit();
 }
 
@@ -79,7 +82,7 @@ export async function switchBranch(name: string): Promise<void> {
     body: JSON.stringify({ name, checkout: true }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message ?? "切换分支失败");
+  if (!res.ok) throw new Error(data.message ?? t("gitErrors.switchBranchFailed"));
 }
 
 export async function createBranch(name: string, checkout = true): Promise<void> {
@@ -89,7 +92,7 @@ export async function createBranch(name: string, checkout = true): Promise<void>
     body: JSON.stringify({ name, checkout }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message ?? "创建分支失败");
+  if (!res.ok) throw new Error(data.message ?? t("gitErrors.createBranchFailed"));
 }
 
 export async function getDiff(path: string): Promise<GitDiff> {
@@ -105,5 +108,5 @@ export async function setStaged(path: string, staged: boolean): Promise<void> {
     body: JSON.stringify({ path, staged }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message ?? "暂存操作失败");
+  if (!res.ok) throw new Error(data.message ?? t("gitErrors.stageFailed"));
 }

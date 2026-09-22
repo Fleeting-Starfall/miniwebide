@@ -1,4 +1,5 @@
-// 轻量防抖工具：用于在高频事件（输入、内容变化）上节流，避免每键击都做重活。
+// Lightweight debounce utility: throttles high-frequency events (input, content
+// changes) so every keystroke does not do heavy work.
 export type Debounced<F extends (...args: never[]) => void> = F & {
   cancel: () => void;
   flush: () => void;

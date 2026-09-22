@@ -1,13 +1,14 @@
 import { reactive } from "vue";
+import { t } from "@/i18n";
 import type { DirEntry, Drive, FileModel } from "@/fs/types";
 import { fsaDrive } from "@/fs/nativeDrive";
 import { httpDrive, httpProbe } from "@/fs/httpDrive";
 
-// none 模式：既无本地后端、浏览器又不支持 FSA（如 Safari/Firefox 没起 lumen-server）。
-// 此时只能提示用户启动后端，不提供任何文件操作。
+// none mode: no local backend and the browser does not support FSA (e.g. Safari/Firefox without lumen-server).
+// In this mode we can only tell the user to start the backend; no file operations are offered.
 const nullDrive: Drive = {
   kind: "fsa",
-  label: "需要本地后端",
+  label: t("fsErrors.labelNeedBackend"),
   persistent: false,
   supported() {
     return false;
@@ -25,7 +26,7 @@ const nullDrive: Drive = {
     return false;
   },
   error() {
-    return "请启动 lumen-server 本地后端（见 server/ 目录），或用支持 File System Access 的 Chrome/Edge。";
+    return t("fsErrors.needBackend");
   },
   async open() {
     return false;
@@ -34,25 +35,25 @@ const nullDrive: Drive = {
     return false;
   },
   async list() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
   async readFile() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
   async writeFile() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
   async createFile() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
   async createDirectory() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
   async remove() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
   async rename() {
-    throw new Error("未连接任何存储后端");
+    throw new Error(t("fsErrors.noBackend"));
   },
 };
 
@@ -71,7 +72,7 @@ export const files = reactive({
   listing: new Map<string, DirEntry[]>(),
 });
 
-// 启动时探测可用的存储后端：本地 Go 后端（任意浏览器通用）> FSA（仅 Chromium）> 无。
+// Probe available storage backends on startup: local Go backend (any browser) > FSA (Chromium only) > none.
 export async function detectDrive(): Promise<void> {
   if (await httpProbe()) {
     active = httpDrive;
@@ -79,7 +80,7 @@ export async function detectDrive(): Promise<void> {
     files.supported = active.supported();
     files.modeLabel = active.label;
     files.persistent = active.persistent;
-    // 本地后端不需要用户手势，启动即打开；未设目录会自动弹出选择框
+    // The local backend needs no user gesture; it opens on startup, and pops the folder picker if no root is set
     await active.open();
     syncState();
   } else if (fsaDrive.supported()) {
@@ -88,7 +89,7 @@ export async function detectDrive(): Promise<void> {
     files.supported = active.supported();
     files.modeLabel = active.label;
     files.persistent = active.persistent;
-    // FSA 模式下尝试静默恢复上次授权的目录
+    // In FSA mode, try to silently restore the last authorized directory
     const ok = await fsaDrive.resume();
     files.rootName = fsaDrive.rootName();
     files.open = ok;
@@ -118,7 +119,7 @@ export async function openFolder(): Promise<boolean> {
     files.listing.clear();
     await refreshDir("");
   } else {
-    files.error = active.error() || "打开失败";
+    files.error = active.error() || t("fsErrors.openFailed");
   }
   return ok;
 }
@@ -131,7 +132,7 @@ export async function resumeFolder(): Promise<boolean> {
     files.listing.clear();
     await refreshDir("");
   } else {
-    files.error = active.error() || "恢复失败";
+    files.error = active.error() || t("fsErrors.resumeFailed");
   }
   return ok;
 }
@@ -142,7 +143,7 @@ export async function refreshDir(path: string): Promise<DirEntry[]> {
   return entries;
 }
 
-// 供搜索服务等内部调用，绕过 reactive 直接拿目录树
+// Internal helper for the search service etc.: get the raw directory tree, bypassing reactivity
 export function listDir(path: string): Promise<DirEntry[]> {
   return active.list(path);
 }

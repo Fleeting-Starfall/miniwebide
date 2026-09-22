@@ -21,10 +21,10 @@
           v-if="store.zenMode"
           class="zen-exit"
           type="button"
-          title="退出专注模式（⌘⌥Z）"
+          :title="t('workbench.exitZenTitle')"
           @click="store.toggleZen()"
         >
-          退出专注模式
+          {{ t("workbench.exitZen") }}
         </button>
       </div>
     </div>
@@ -54,10 +54,11 @@ import { commandForKey, matchKey } from "@/services/commands";
 import { detectDrive } from "@/services/fileService";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { onMounted, onUnmounted, computed } from "vue";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 
-// 专注模式下强制隐藏侧栏与底部面板（不改动原状态值，退出即恢复）。
+// Zen mode force-hides the sidebar and bottom panel (original state values are untouched; they restore on exit).
 const showSidebar = computed(() => store.sidebarOpen && !store.zenMode);
 const showPanel = computed(() => store.panelOpen && !store.zenMode);
 

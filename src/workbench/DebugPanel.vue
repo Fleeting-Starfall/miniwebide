@@ -1,39 +1,39 @@
 <template>
   <div class="debug-panel app-scroll">
-    <!-- 运行控制 -->
+    <!-- Run controls -->
     <div class="runbar">
       <button
         v-if="debug.status === 'idle' || debug.status === 'exited' || debug.status === 'error'"
         class="primary"
         type="button"
-        title="启动调试 (F5)"
+        :title="t('debugPanel.startTitle')"
         @click="start"
       >
-        <Icon name="debug" :size="15" /> 运行和调试
+        <Icon name="debug" :size="15" /> {{ t("debugPanel.runAndDebug") }}
       </button>
       <template v-else>
-        <button class="ctl" type="button" title="停止 (Shift+F5)" @click="stop">
+        <button class="ctl" type="button" :title="t('debugPanel.stopTitle')" @click="stop">
           <Icon name="close" :size="14" />
         </button>
         <button
           v-if="debug.status === 'stopped'"
           class="ctl"
           type="button"
-          title="继续 (F5)"
+          :title="t('debugPanel.continueTitle')"
           @click="cont"
         >
           <Icon name="play" :size="13" />
         </button>
-        <button v-else class="ctl" type="button" title="暂停" @click="pause">
+        <button v-else class="ctl" type="button" :title="t('debugPanel.pauseTitle')" @click="pause">
           <Icon name="pause-glyph" :size="13" />
         </button>
-        <button class="ctl" type="button" title="单步跳过 (F10)" @click="over">
+        <button class="ctl" type="button" :title="t('debugPanel.stepOverTitle')" @click="over">
           <Icon name="step-over" :size="14" />
         </button>
-        <button class="ctl" type="button" title="单步进入 (F11)" @click="into">
+        <button class="ctl" type="button" :title="t('debugPanel.stepInTitle')" @click="into">
           <Icon name="step-in" :size="14" />
         </button>
-        <button class="ctl" type="button" title="单步退出 (Shift+F11)" @click="out">
+        <button class="ctl" type="button" :title="t('debugPanel.stepOutTitle')" @click="out">
           <Icon name="step-out" :size="14" />
         </button>
       </template>
@@ -41,17 +41,17 @@
 
     <p v-if="debug.status === 'error'" class="err">{{ debug.error }}</p>
     <p v-else-if="!debug.dlvInstalled" class="err">
-      未检测到 delve（dlv）。请先安装：<br />
+      {{ t("debugPanel.noDlv") }}<br />
       <code>go install github.com/go-delve/delve/cmd/dlv@latest</code>
     </p>
     <p v-else-if="debug.status === 'idle'" class="hint">
-      点击上方按钮启动调试（默认构建并运行工作区根目录的 Go 包）。<br />
-      在编辑器左侧槽位点击可切换断点。
+      {{ t("debugPanel.idleHint") }}<br />
+      {{ t("debugPanel.breakpointHint") }}
     </p>
 
-    <!-- 调用栈 -->
+    <!-- Call stack -->
     <section v-if="debug.frames.length" class="block">
-      <h4>调用堆栈</h4>
+      <h4>{{ t("debugPanel.callStack") }}</h4>
       <button
         v-for="(f, i) in debug.frames"
         :key="f.id"
@@ -65,10 +65,10 @@
       </button>
     </section>
 
-    <!-- 变量 -->
+    <!-- Variables -->
     <section v-if="debug.variables.length || hasScopes" class="block">
-      <h4>变量</h4>
-      <div v-if="!debug.variables.length" class="muted">（无局部变量 / 未暂停）</div>
+      <h4>{{ t("debugPanel.variables") }}</h4>
+      <div v-if="!debug.variables.length" class="muted">{{ t("debugPanel.noVariables") }}</div>
       <VariableRow
         v-for="v in debug.variables"
         :key="v.name"
@@ -77,15 +77,15 @@
       />
     </section>
 
-    <!-- 监视 -->
+    <!-- Watch -->
     <section class="block">
-      <h4>监视</h4>
+      <h4>{{ t("debugPanel.watch") }}</h4>
       <form class="watch-add" @submit.prevent="addWatchExpr">
-        <input v-model="watchInput" placeholder="添加表达式，回车监视" />
+        <input v-model="watchInput" :placeholder="t('debugPanel.watchPlaceholder')" />
       </form>
-      <div v-if="!debug.watch.length" class="muted">在暂停时添加表达式以监视其值。</div>
+      <div v-if="!debug.watch.length" class="muted">{{ t("debugPanel.watchEmpty") }}</div>
       <div v-for="w in debug.watch" :key="w.expression" class="watch-row">
-        <button class="del" type="button" title="移除" @click="removeWatchExpr(w.expression)">×</button>
+        <button class="del" type="button" :title="t('debugPanel.remove')" @click="removeWatchExpr(w.expression)">×</button>
         <span class="wexpr">{{ w.expression }}</span>
         <span class="wval">{{
           w.error ? "⚠ " + w.error : w.result != null ? w.result : "…"
@@ -93,9 +93,9 @@
       </div>
     </section>
 
-    <!-- 断点 -->
+    <!-- Breakpoints -->
     <section v-if="breakpointRows.length" class="block">
-      <h4>断点 ({{ breakpointRows.length }})</h4>
+      <h4>{{ t("debugPanel.breakpoints", { count: breakpointRows.length }) }}</h4>
       <button
         v-for="(b, i) in breakpointRows"
         :key="i"
@@ -105,7 +105,7 @@
       >
         <span class="bp-dot" />
         <span class="bp-file">{{ b.name }}:{{ b.line }}</span>
-        <span class="bp-del" title="移除" @click.stop="removeBreakpoint(b)">×</span>
+        <span class="bp-del" :title="t('debugPanel.remove')" @click.stop="removeBreakpoint(b)">×</span>
       </button>
     </section>
   </div>
@@ -130,6 +130,7 @@ import {
   relFromAbs,
 } from "@/services/debugService";
 import { openAt } from "@/services/editorService";
+import { t } from "@/i18n";
 
 const watchInput = ref("");
 

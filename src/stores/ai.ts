@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 
-// AI 侧栏设置：密钥/模型/BaseURL。仅存于本机浏览器 localStorage，不写磁盘、不发往 AI 服务商以外的任何地方。
+// AI sidebar settings: key / model / BaseURL. Stored only in local browser localStorage;
+// never written to disk or sent anywhere except the AI provider.
 export type AISettings = {
   key: string;
   model: string;

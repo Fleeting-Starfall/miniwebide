@@ -4,46 +4,45 @@
     <div class="card">
       <div class="brand">
         <span class="logo">L</span>
-        <span class="ver">Lumen · 浏览器里的本地 IDE</span>
+        <span class="ver">Lumen · {{ t("app.tagline") }}</span>
       </div>
-      <p class="eyebrow">Local workspace</p>
-      <h1>用任意浏览器编辑本机目录</h1>
+      <p class="eyebrow">{{ t("welcome.eyebrow") }}</p>
+      <h1>{{ t("welcome.title") }}</h1>
       <p class="lead">
-        启动本机上的 lumen-server 后端（Go 写的单文件），浏览器连上 localhost 就能直接读写目录里的文件——
-        Chrome / Edge / Safari / Firefox 都通用，编辑实时落盘，不经过任何外部服务器。
+        {{ t("welcome.lead") }}
       </p>
 
       <div class="actions">
         <button class="primary" type="button" @click="execute('workbench.action.files.openFolder')">
-          打开文件夹
+          {{ t("welcome.openFolder") }}
         </button>
         <button class="ghost" type="button" @click="store.commandOpen = true">
-          命令面板 <kbd>⌘ ⇧ P</kbd>
+          {{ t("welcome.commandPalette") }} <kbd>⌘ ⇧ P</kbd>
         </button>
         <button class="ghost" type="button" @click="store.keybindingsOpen = true">
-          快捷键速查
+          {{ t("welcome.keybindings") }}
         </button>
         <button class="ghost" type="button" @click="store.toggleTheme()">
-          切换深浅
+          {{ t("welcome.toggleTheme") }}
         </button>
       </div>
 
       <div class="features">
-        <div class="feat"><Icon name="files" :size="15" /><span>文件树 · 多语言语法高亮</span></div>
-        <div class="feat"><Icon name="search" :size="15" /><span>全局搜索 · 转到文件</span></div>
-        <div class="feat"><Icon name="git" :size="15" /><span>Git 版本管理</span></div>
-        <div class="feat"><Icon name="terminal" :size="15" /><span>集成终端</span></div>
-        <div class="feat"><Icon name="ai" :size="15" /><span>AI 侧栏（DeepSeek）</span></div>
-        <div class="feat"><Icon name="extensions" :size="15" /><span>扩展命令</span></div>
+        <div class="feat"><Icon name="files" :size="15" /><span>{{ t("welcome.featFileTree") }}</span></div>
+        <div class="feat"><Icon name="search" :size="15" /><span>{{ t("welcome.featSearch") }}</span></div>
+        <div class="feat"><Icon name="git" :size="15" /><span>{{ t("welcome.featGit") }}</span></div>
+        <div class="feat"><Icon name="terminal" :size="15" /><span>{{ t("welcome.featTerminal") }}</span></div>
+        <div class="feat"><Icon name="ai" :size="15" /><span>{{ t("welcome.featAi") }}</span></div>
+        <div class="feat"><Icon name="extensions" :size="15" /><span>{{ t("welcome.featExtensions") }}</span></div>
       </div>
 
       <ul class="keys">
-        <li><kbd>⌘ O</kbd> 打开文件夹</li>
-        <li><kbd>⌘ P</kbd> 转到文件</li>
-        <li><kbd>⌘ S</kbd> 保存</li>
-        <li><kbd>⌘ B</kbd> 侧栏</li>
-        <li><kbd>⌘ J</kbd> 面板</li>
-        <li><kbd>⌘ K</kbd> 切换主题</li>
+        <li><kbd>⌘ O</kbd> {{ t("welcome.keyOpenFolder") }}</li>
+        <li><kbd>⌘ P</kbd> {{ t("welcome.keyGoToFile") }}</li>
+        <li><kbd>⌘ S</kbd> {{ t("welcome.keySave") }}</li>
+        <li><kbd>⌘ B</kbd> {{ t("welcome.keySidebar") }}</li>
+        <li><kbd>⌘ J</kbd> {{ t("welcome.keyPanel") }}</li>
+        <li><kbd>⌘ K</kbd> {{ t("welcome.keyTheme") }}</li>
       </ul>
     </div>
   </div>
@@ -53,6 +52,7 @@
 import Icon from "@/ui/Icon.vue";
 import { execute } from "@/services/commands";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 </script>

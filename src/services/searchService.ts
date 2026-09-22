@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { t } from "@/i18n";
 
 export type SearchMatch = {
   line: number;
@@ -22,8 +23,9 @@ export type ReplaceResult = {
   error: string;
 };
 
-// 搜索改为服务端驱动（GET /api/search/content）：浏览器不再逐文件经 HTTP 拉取后在 JS 跑正则，
-// 大仓库更快，且为「在文件中替换」提供基础。状态形状与旧版保持一致，SearchPanel 复用无碍。
+// Search is now server-driven (GET /api/search/content): the browser no longer fetches
+// every file over HTTP and runs regex in JS, which is faster on large repos and enables
+// "replace in files". The state shape matches the old version, so SearchPanel reuses it unchanged.
 export const search = reactive({
   term: "",
   caseSensitive: false,
@@ -35,7 +37,7 @@ export const search = reactive({
   error: "",
   done: false,
   truncated: false,
-  // 替换相关
+  // Replace-related
   replaceText: "",
   replaceBusy: false,
   replaceResult: null as ReplaceResult | null,
@@ -76,7 +78,7 @@ export async function runSearch(): Promise<void> {
     const r = await fetch(`${apiBase()}?${qs.toString()}`, { cache: "no-store" });
     if (!r.ok) {
       const msg = await r.text();
-      if (myToken === token) search.error = msg || "搜索失败";
+      if (myToken === token) search.error = msg || t("searchErrors.failed");
       return;
     }
     const data = (await r.json()) as {
@@ -93,14 +95,14 @@ export async function runSearch(): Promise<void> {
       search.done = true;
     }
   } catch (e) {
-    if (myToken === token) search.error = "搜索请求失败：" + String(e);
+    if (myToken === token) search.error = t("searchErrors.reqFailed", { detail: String(e) });
   } finally {
     if (myToken === token) search.inProgress = false;
   }
 }
 
-// 在文件中替换。dryRun=true 只统计不落盘（用于替换前预览数量）。
-// 真实替换为破坏性操作，调用方应已向用户确认。
+// Replace in files. dryRun=true only counts without writing (preview before replacing).
+// Real replacement is destructive; callers must have already confirmed with the user.
 export async function runReplace(dryRun: boolean): Promise<ReplaceResult> {
   const term = search.term.trim();
   search.replaceBusy = true;
@@ -125,7 +127,7 @@ export async function runReplace(dryRun: boolean): Promise<ReplaceResult> {
       }),
     });
     if (!r.ok) {
-      result.error = (await r.text()) || "替换失败";
+      result.error = (await r.text()) || t("searchErrors.replaceFailed");
     } else {
       const data = (await r.json()) as Omit<ReplaceResult, "error">;
       result.filesChanged = data.filesChanged;
@@ -134,7 +136,7 @@ export async function runReplace(dryRun: boolean): Promise<ReplaceResult> {
       result.files = data.files;
     }
   } catch (e) {
-    result.error = "替换请求失败：" + String(e);
+    result.error = t("searchErrors.replaceReqFailed", { detail: String(e) });
   } finally {
     search.replaceBusy = false;
     search.replaceResult = result;

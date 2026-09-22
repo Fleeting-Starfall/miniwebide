@@ -1,10 +1,10 @@
 <template>
   <div v-if="store.quickOpen" class="overlay" @mousedown.self="close">
-    <div class="palette" role="dialog" aria-label="转到文件">
+    <div class="palette" role="dialog" :aria-label="t('quickOpen.title')">
       <input
         ref="input"
         v-model="query"
-        placeholder="转到文件…"
+        :placeholder="t('quickOpen.placeholder')"
         @keydown="onKey"
       />
       <ul>
@@ -17,7 +17,7 @@
           <span class="name">{{ item.name }}</span>
           <span class="path">{{ item.path }}</span>
         </li>
-        <li v-if="!results.length" class="empty">没有匹配的文件</li>
+        <li v-if="!results.length" class="empty">{{ t("quickOpen.empty") }}</li>
       </ul>
     </div>
   </div>
@@ -28,6 +28,7 @@ import { nextTick, ref, watch } from "vue";
 import { files } from "@/services/fileService";
 import { openPath } from "@/services/editorService";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 type Hit = { path: string; name: string };
 
@@ -48,7 +49,7 @@ async function runSearch(q: string): Promise<Hit[]> {
       return [];
     }
   }
-  // FSA 模式：聚合已加载过的目录（未展开的目录不纳入）
+  // FSA mode: aggregate already-loaded directories (unexpanded ones are excluded)
   const all: Hit[] = [];
   for (const entries of files.listing.values()) {
     for (const e of entries) all.push({ path: e.path, name: e.name });

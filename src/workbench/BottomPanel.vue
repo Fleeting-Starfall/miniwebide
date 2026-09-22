@@ -1,25 +1,25 @@
 <template>
   <section class="panel">
     <div class="tabs">
-      <button :class="{ on: tab === 'output' }" type="button" @click="store.panelTab = 'output'">输出</button>
+      <button :class="{ on: tab === 'output' }" type="button" @click="store.panelTab = 'output'">{{ t("panel.output") }}</button>
       <button :class="{ on: tab === 'problems' }" type="button" @click="store.panelTab = 'problems'">
-        问题<span v-if="problems.length" class="badge">{{ problems.length }}</span>
+        {{ t("panel.problems") }}<span v-if="problems.length" class="badge">{{ problems.length }}</span>
       </button>
       <button :class="{ on: tab === 'debug' }" type="button" @click="store.panelTab = 'debug'">
-        调试<span v-if="debug.status !== 'idle' && debug.status !== 'exited'" class="badge">{{ debug.status === 'stopped' ? '⏸' : '▶' }}</span>
+        {{ t("panel.debug") }}<span v-if="debug.status !== 'idle' && debug.status !== 'exited'" class="badge">{{ debug.status === 'stopped' ? '⏸' : '▶' }}</span>
       </button>
-      <button :class="{ on: tab === 'terminal' }" type="button" @click="store.panelTab = 'terminal'">终端</button>
+      <button :class="{ on: tab === 'terminal' }" type="button" @click="store.panelTab = 'terminal'">{{ t("panel.terminal") }}</button>
     </div>
 
     <div v-if="tab === 'output'" class="log app-scroll">
-      <p>Lumen 输出</p>
-      <p v-if="files.open">工作区：{{ files.rootName }} · {{ files.modeLabel }}。</p>
-      <p v-else>尚未绑定目录。打开文件夹后，保存会写回磁盘。</p>
+      <p>{{ t("panel.outputTitle") }}</p>
+      <p v-if="files.open">{{ t("panel.outputWorkspace", { name: files.rootName, mode: files.modeLabel }) }}</p>
+      <p v-else>{{ t("panel.outputNoWorkspace") }}</p>
       <p>{{ store.statusMessage }}</p>
     </div>
 
     <div v-else-if="tab === 'problems'" class="problems app-scroll">
-      <p v-if="!problems.length" class="empty">没有检测到问题。</p>
+      <p v-if="!problems.length" class="empty">{{ t("panel.problemsEmpty") }}</p>
       <button
         v-for="(p, i) in problems"
         :key="p.path + ':' + p.line + ':' + p.col + ':' + i"
@@ -34,7 +34,7 @@
     </div>
 
     <div v-else-if="tab === 'debug'" class="dbgconsole app-scroll">
-      <p v-if="!debug.console.length" class="empty">调试控制台：程序输出与 REPL 表达式结果会显示在这里。</p>
+      <p v-if="!debug.console.length" class="empty">{{ t("panel.debugConsoleEmpty") }}</p>
       <p
         v-for="(c, i) in debug.console"
         :key="i"
@@ -43,7 +43,7 @@
       ><span class="ck">{{ consoleTag(c.kind) }}</span>{{ c.text }}</p>
       <form class="repl" @submit.prevent="sendRepl">
         <span class="prompt">&gt;</span>
-        <input v-model="replInput" placeholder="在暂停时输入表达式求值，回车执行" />
+        <input v-model="replInput" :placeholder="t('panel.replPlaceholder')" />
       </form>
     </div>
 
@@ -52,17 +52,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { files } from "@/services/fileService";
 import { openAt } from "@/services/editorService";
 import { useProblemsStore } from "@/stores/problems";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { debug, replEvaluate } from "@/services/debugService";
 import TerminalPane from "@/workbench/TerminalPane.vue";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const problems = useProblemsStore().problems;
-const tab = store.panelTab;
+// Must use computed to stay reactive; otherwise clicking a tab only changes store.panelTab and the panel content does not switch.
+const tab = computed(() => store.panelTab);
 const replInput = ref("");
 
 function icon(sev: string): string {

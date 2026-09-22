@@ -1,9 +1,10 @@
-// LSP 桥接层：把前端的 LSP 请求转发给本地 Go 后端（后端再与语言服务器进程通信）。
-// 浏览器无法直接 spawn 进程，所以这里只做 HTTP 转发，真正的 LSP 客户端在 server/lsp.go。
+// LSP bridge layer: forwards frontend LSP requests to the local Go backend (which talks to the language server process).
+// Browsers cannot spawn processes, so this only does HTTP forwarding; the real LSP client lives in server/lsp.go.
 import { reactive } from "vue";
+import { t } from "@/i18n";
 
 export type LspServerInfo = {
-  language: string; // LSP languageId，同时是会话 key
+  language: string;  // LSP languageId, also the session key
   label: string;
   command: string;
   exts: string[];
@@ -42,7 +43,7 @@ async function postJSON<T>(url: string, body: unknown): Promise<T> {
   return (await r.json()) as T;
 }
 
-/** 拉取语言服务器列表（含是否安装、是否运行）。 */
+/** Fetch the language server list (including installed / running status). */
 export async function refreshLspServers(): Promise<LspServerInfo[]> {
   try {
     const r = await fetch("/api/lsp/servers", { cache: "no-store" });
@@ -52,13 +53,13 @@ export async function refreshLspServers(): Promise<LspServerInfo[]> {
     lsp.loaded = true;
     lsp.error = "";
   } catch {
-    lsp.error = "无法获取语言服务器列表（本地后端未运行？）";
+    lsp.error = t("lspErrors.listFailed");
     lsp.servers = [];
   }
   return lsp.servers;
 }
 
-/** 按文件扩展名找到可用的语言服务器（typescript/javascript 交给 Monaco 内置服务，不接管）。 */
+/** Find a usable language server by file extension (typescript/javascript are left to Monaco built-ins). */
 const NATIVE_LANGS = new Set(["typescript", "javascript"]);
 
 export function lspServerForPath(path: string): LspServerInfo | undefined {
@@ -68,7 +69,7 @@ export function lspServerForPath(path: string): LspServerInfo | undefined {
   );
 }
 
-/** 启动某个语言的语言服务器（已启动则复用）。 */
+/** Start a language server for a language (reuse if already running). */
 export async function ensureLspServer(language: string): Promise<boolean> {
   const cached = lsp.servers.find((s) => s.language === language);
   if (cached?.running) return true;
@@ -77,17 +78,17 @@ export async function ensureLspServer(language: string): Promise<boolean> {
     const r = await postJSON<{ ok: boolean; error?: string }>("/api/lsp/start", { language });
     const info = lsp.servers.find((s) => s.language === language);
     if (info) info.running = r.ok;
-    if (!r.ok) lsp.error = r.error ?? `${language} 语言服务器启动失败`;
+    if (!r.ok) lsp.error = r.error ?? t("lspErrors.startFailed", { language });
     return r.ok;
   } catch (e) {
-    lsp.error = e instanceof Error ? e.message : "启动语言服务器失败";
+    lsp.error = e instanceof Error ? e.message : t("lspErrors.startFailedGeneric");
     return false;
   } finally {
     lsp.busy = false;
   }
 }
 
-/** 发起一个 LSP 请求（有响应）。 */
+/** Send an LSP request (expects a response). */
 export async function lspRequest<T = unknown>(
   language: string,
   method: string,
@@ -108,7 +109,7 @@ export async function lspRequest<T = unknown>(
   }
 }
 
-/** 发送一个 LSP 通知（无响应）。 */
+/** Send an LSP notification (no response). */
 export async function lspNotify(language: string, method: string, params: unknown): Promise<boolean> {
   try {
     const r = await postJSON<{ ok: boolean }>("/api/lsp/notify", { language, method, params });
@@ -118,7 +119,7 @@ export async function lspNotify(language: string, method: string, params: unknow
   }
 }
 
-/** 拉取语言服务器累积的诊断信息，key 为 file:// URI。 */
+/** Fetch accumulated diagnostics from a language server, keyed by file:// URI. */
 export async function fetchLspDiagnostics(
   language?: string,
 ): Promise<Record<string, LspDiagnostic[]>> {

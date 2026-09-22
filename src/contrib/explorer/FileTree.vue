@@ -8,7 +8,7 @@
         class="inline"
         v-model="createName"
         autofocus
-        :placeholder="tree.creating.kind === 'directory' ? '文件夹名' : '文件名'"
+        :placeholder="tree.creating.kind === 'directory' ? t('filetree.newFolderPlaceholder') : t('filetree.newFilePlaceholder')"
         @keydown.enter.prevent="doCreate"
         @keydown.esc.prevent="cancelCreate"
         @blur="onCreateBlur"
@@ -40,13 +40,13 @@
         />
         <span v-else class="label">{{ entry.name }}</span>
         <span class="acts">
-          <button v-if="entry.kind === 'directory'" class="act" type="button" title="新建文件" @click.stop="beginCreate(entry.path, 'file')">
+          <button v-if="entry.kind === 'directory'" class="act" type="button" :title="t('filetree.newFile')" @click.stop="beginCreate(entry.path, 'file')">
             <Icon name="plus" :size="12" />
           </button>
-          <button v-if="entry.kind === 'directory'" class="act" type="button" title="新建文件夹" @click.stop="beginCreate(entry.path, 'directory')">
+          <button v-if="entry.kind === 'directory'" class="act" type="button" :title="t('filetree.newFolder')" @click.stop="beginCreate(entry.path, 'directory')">
             <Icon name="folder-plus" :size="12" />
           </button>
-          <button class="act" type="button" title="更多操作" @click.stop="onMenu(entry, $event)">
+          <button class="act" type="button" :title="t('filetree.more')" @click.stop="onMenu(entry, $event)">
             <Icon name="ellipsis" :size="12" />
           </button>
         </span>
@@ -64,10 +64,10 @@
     :style="{ top: tree.menu.y + 'px', left: tree.menu.x + 'px' }"
     @click.stop
   >
-    <button v-if="tree.menu.entry.kind === 'directory'" type="button" @click="beginCreate(tree.menu.entry.path, 'file')">新建文件</button>
-    <button v-if="tree.menu.entry.kind === 'directory'" type="button" @click="beginCreate(tree.menu.entry.path, 'directory')">新建文件夹</button>
-    <button type="button" @click="beginRename(tree.menu.entry)">重命名</button>
-    <button type="button" class="danger" @click="removeEntry(tree.menu.entry)">删除</button>
+    <button v-if="tree.menu.entry.kind === 'directory'" type="button" @click="beginCreate(tree.menu.entry.path, 'file')">{{ t("filetree.newFile") }}</button>
+    <button v-if="tree.menu.entry.kind === 'directory'" type="button" @click="beginCreate(tree.menu.entry.path, 'directory')">{{ t("filetree.newFolder") }}</button>
+    <button type="button" @click="beginRename(tree.menu.entry)">{{ t("filetree.rename") }}</button>
+    <button type="button" class="danger" @click="removeEntry(tree.menu.entry)">{{ t("filetree.delete") }}</button>
   </div>
 </template>
 
@@ -79,6 +79,7 @@ import { files, refreshDir } from "@/services/fileService";
 import type { DirEntry } from "@/fs/types";
 import { activePath, openPath } from "@/services/editorService";
 import { git } from "@/services/gitService";
+import { t } from "@/i18n";
 import {
   beginCreate,
   beginRename,
@@ -87,8 +88,10 @@ import {
   closeMenu,
   commitCreate,
   commitRename,
+  expanded,
   openMenu,
   removeEntry,
+  setExpanded,
   tree,
 } from "@/stores/treeInteractions";
 
@@ -101,7 +104,6 @@ defineOptions({ name: "FileTree" });
 
 const depth = props.depth ?? 0;
 const entries = ref<DirEntry[]>([]);
-const expanded = ref(new Set<string>());
 const createName = ref("");
 
 async function load() {
@@ -120,7 +122,7 @@ watch(
 );
 
 onMounted(load);
-// 顶层实例负责在点击别处时关闭右键菜单
+// The top-level instance is responsible for closing the context menu when clicking elsewhere.
 onMounted(() => {
   if (depth === 0) document.addEventListener("click", closeMenu);
 });
@@ -135,13 +137,12 @@ function parentOf(p: string): string {
 async function onClick(entry: DirEntry) {
   if (entry.kind === "directory") {
     tree.selectedDir = entry.path;
-    const next = new Set(expanded.value);
-    if (next.has(entry.path)) next.delete(entry.path);
-    else {
-      next.add(entry.path);
+    if (expanded.has(entry.path)) {
+      setExpanded(entry.path, false);
+    } else {
+      setExpanded(entry.path, true);
       await refreshDir(entry.path);
     }
-    expanded.value = next;
     return;
   }
   tree.selectedDir = parentOf(entry.path);

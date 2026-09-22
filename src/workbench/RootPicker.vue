@@ -4,10 +4,11 @@ import { rootPicker, resolveRootPath } from "@/services/rootPicker";
 import { listDirs, type TreeDir } from "@/services/dirBrowse";
 import Icon from "@/ui/Icon.vue";
 import DirTreeNode from "@/workbench/DirTreeNode.vue";
+import { t } from "@/i18n";
 
 const selected = ref("");
 const showHidden = ref(false);
-const tree = ref<TreeDir[] | null>(null); // null = 未加载
+const tree = ref<TreeDir[] | null>(null);  // null = not loaded
 const loadingRoot = ref(false);
 const error = ref("");
 const manual = ref("");
@@ -48,7 +49,7 @@ async function loadRoot() {
     manual.value = listing.path;
     tree.value = toTree(listing.dirs);
   } catch (e) {
-    error.value = "无法读取默认目录：" + (e as Error).message;
+    error.value = t("rootPicker.loadDefaultFailed") + (e as Error).message;
   } finally {
     loadingRoot.value = false;
   }
@@ -91,7 +92,7 @@ function onManualInput() {
 function confirm() {
   const p = selected.value.trim();
   if (!p) {
-    error.value = "请选择一个目录，或在下方输入绝对路径";
+    error.value = t("rootPicker.selectHint");
     return;
   }
   resolveRootPath(p);
@@ -112,13 +113,13 @@ async function onToggleHidden() {
       <header class="head">
         <Icon name="folder" class="head-ico" />
         <div>
-          <h2 class="title">打开文件夹</h2>
-          <p class="sub">选择一个本机目录作为工作区，Lumen 会直接读写其中的文件。</p>
+          <h2 class="title">{{ t("rootPicker.openFolder") }}</h2>
+          <p class="sub">{{ t("rootPicker.sub") }}</p>
         </div>
       </header>
 
       <nav class="crumbs">
-        <button class="crumb root" type="button" @click="goParent" title="上一级">↩</button>
+        <button class="crumb root" type="button" @click="goParent" :title="t('rootPicker.parent')">↩</button>
         <button
           v-for="(c, i) in crumbs"
           :key="c.path"
@@ -132,10 +133,10 @@ async function onToggleHidden() {
       </nav>
 
       <div class="tree app-scroll">
-        <p v-if="loadingRoot" class="ph">读取目录中…</p>
+        <p v-if="loadingRoot" class="ph">{{ t("rootPicker.loading") }}</p>
         <p v-else-if="error" class="ph err">{{ error }}</p>
         <template v-else-if="tree">
-          <div v-if="tree.length === 0" class="ph">此目录下没有子文件夹</div>
+          <div v-if="tree.length === 0" class="ph">{{ t("rootPicker.noSubdirs") }}</div>
           <DirTreeNode
             v-for="td in tree"
             :key="td.node.path"
@@ -162,16 +163,16 @@ async function onToggleHidden() {
         />
         <label class="hid">
           <input v-model="showHidden" type="checkbox" @change="onToggleHidden" />
-          隐藏目录
+          {{ t("rootPicker.hiddenDirs") }}
         </label>
       </div>
       <p v-if="selected" class="picked">
-        已选：<code>{{ selected }}</code>
+        {{ t("rootPicker.selected") }}<code>{{ selected }}</code>
       </p>
 
       <div class="actions">
-        <button class="btn ghost" @click="cancel">取消</button>
-        <button class="btn primary" @click="confirm">打开</button>
+        <button class="btn ghost" @click="cancel">{{ t("rootPicker.cancel") }}</button>
+        <button class="btn primary" @click="confirm">{{ t("rootPicker.open") }}</button>
       </div>
     </div>
   </div>

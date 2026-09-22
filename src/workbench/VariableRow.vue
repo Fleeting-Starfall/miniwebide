@@ -4,7 +4,7 @@
       v-if="variable.variablesReference > 0"
       class="twist"
       type="button"
-      :title="expanded ? '折叠' : '展开'"
+      :title="expanded ? t('debugPanel.collapse') : t('debugPanel.expand')"
       @click="toggle"
     >
       <Icon name="chevron" :size="12" :style="expanded ? 'transform:rotate(90deg)' : ''" />
@@ -23,7 +23,7 @@
         :depth="depth + 1"
       />
     </div>
-    <div v-else-if="expanded && loading" class="children muted">加载中…</div>
+    <div v-else-if="expanded && loading" class="children muted">{{ t("common.loading") }}</div>
   </div>
 </template>
 
@@ -31,6 +31,7 @@
 import { ref } from "vue";
 import Icon from "@/ui/Icon.vue";
 import { expandVariable, type DapVariable } from "@/services/debugService";
+import { t } from "@/i18n";
 
 const props = defineProps<{ variable: DapVariable; depth: number }>();
 

@@ -1,8 +1,8 @@
 import { reactive } from "vue";
 
-// 应用内「选择工作目录」弹框的状态机。
-// httpDrive.open() 在后端尚未设置 root 时调用 askRootPath()，
-// 由常驻在 Workbench 里的 <RootPicker> 渲染输入框并 resolve 用户输入。
+// State machine for the in-app "choose workspace directory" dialog.
+// httpDrive.open() calls askRootPath() when the backend has no root set;
+// the always-mounted <RootPicker> in Workbench renders the input and resolves the user's entry.
 interface RootPickerState {
   open: boolean;
   error: string;
@@ -15,7 +15,7 @@ export const rootPicker = reactive<RootPickerState>({
   pending: null,
 });
 
-// 弹出一个选择框，返回用户输入的绝对路径；用户取消则返回 null。
+// Show a picker; returns the user-entered absolute path, or null if cancelled.
 export function askRootPath(): Promise<string | null> {
   rootPicker.error = "";
   return new Promise((resolve) => {
@@ -24,7 +24,7 @@ export function askRootPath(): Promise<string | null> {
   });
 }
 
-// 由弹框 UI 调用：提交用户输入或取消。
+// Called by the dialog UI: submit the user input or cancel.
 export function resolveRootPath(value: string | null): void {
   const r = rootPicker.pending;
   rootPicker.pending = null;

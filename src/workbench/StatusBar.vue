@@ -1,11 +1,11 @@
 <template>
   <footer class="status">
     <span class="seg" @click="gotoProblems">
-      <span v-if="errors" class="item err" title="错误">{{ iconErr }} {{ errors }}</span>
-      <span v-if="warnings" class="item warn" title="警告">{{ iconWarn }} {{ warnings }}</span>
-      <span v-if="!errors && !warnings" class="item ok">无问题</span>
+      <span v-if="errors" class="item err" :title="t('statusbar.errors')">{{ iconErr }} {{ errors }}</span>
+      <span v-if="warnings" class="item warn" :title="t('statusbar.warnings')">{{ iconWarn }} {{ warnings }}</span>
+      <span v-if="!errors && !warnings" class="item ok">{{ t("statusbar.noProblems") }}</span>
     </span>
-    <span v-if="branch" class="seg branch" title="当前分支">⎇ {{ branch }}</span>
+    <span v-if="branch" class="seg branch" :title="t('statusbar.currentBranch')">⎇ {{ branch }}</span>
 
     <span class="spacer" />
 
@@ -22,10 +22,10 @@
 
     <span class="seg">{{ store.cursorLabel }}</span>
     <span v-if="store.selectionLabel" class="seg">{{ store.selectionLabel }}</span>
-    <span class="seg" title="缩进">Spaces: {{ settings.tabSize }}</span>
-    <span class="seg" title="编码">UTF-8</span>
-    <span class="seg" title="行尾序列">LF</span>
-    <button class="seg lang" type="button" title="选择语言模式" @click="store.openLanguagePicker()">
+    <span class="seg" :title="t('statusbar.indent')">Spaces: {{ settings.tabSize }}</span>
+    <span class="seg" :title="t('statusbar.encoding')">UTF-8</span>
+    <span class="seg" :title="t('statusbar.eol')">LF</span>
+    <button class="seg lang" type="button" :title="t('statusbar.chooseLanguage')" @click="store.openLanguagePicker()">
       {{ store.languageLabel }}
     </button>
   </footer>
@@ -39,6 +39,7 @@ import { useProblemsStore } from "@/stores/problems";
 import { useSettingsStore } from "@/stores/settings";
 import { git } from "@/services/gitService";
 import { debug } from "@/services/debugService";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const settings = useSettingsStore().settings;
@@ -53,21 +54,21 @@ const iconWarn = "!";
 const debugLabel = computed(() => {
   switch (debug.status) {
     case "running":
-      return "调试中";
+      return t("statusbar.debugRunning");
     case "stopped":
-      return "已暂停";
+      return t("statusbar.debugStopped");
     case "starting":
-      return "启动中…";
+      return t("statusbar.debugStarting");
     case "exited":
-      return "已结束";
+      return t("statusbar.debugExited");
     case "error":
-      return "调试错误";
+      return t("statusbar.debugError");
     default:
       return "";
   }
 });
 const debugTitle = computed(() =>
-  debug.error ? `调试：${debug.error}（点击查看）` : "点击打开运行和调试面板",
+  debug.error ? t("statusbar.debugTitleError", { error: debug.error }) : t("statusbar.debugTitleOpen"),
 );
 
 function gotoProblems() {

@@ -1,12 +1,12 @@
 <template>
   <div class="outline app-scroll">
-    <p v-if="!activePath" class="hint">打开一个文件后，这里会显示它的结构。</p>
-    <p v-else-if="loading" class="hint">正在向语言服务器请求符号…</p>
-    <p v-else-if="isMd && items.length === 0" class="hint">这篇 Markdown 还没有标题。</p>
+    <p v-if="!activePath" class="hint">{{ t("outline.noFile") }}</p>
+    <p v-else-if="loading" class="hint">{{ t("outline.loading") }}</p>
+    <p v-else-if="isMd && items.length === 0" class="hint">{{ t("outline.mdEmpty") }}</p>
     <p v-else-if="!isMd && !server" class="hint">
-      当前语言（{{ extLabel }}）未安装语言服务器，<br />无法显示代码大纲。可在「设置 → 语言服务器」查看可用列表。
+      {{ t("outline.noServer", { ext: extLabel }) }}<br />{{ t("outline.noServerHint") }}
     </p>
-    <p v-else-if="!isMd && server && items.length === 0" class="hint">该文件暂无可导出的符号。</p>
+    <p v-else-if="!isMd && server && items.length === 0" class="hint">{{ t("outline.empty") }}</p>
     <ul v-else class="list">
       <li
         v-for="(item, i) in items"
@@ -35,6 +35,7 @@ import {
   lspRequest,
   type LspServerInfo,
 } from "@/services/lspService";
+import { t } from "@/i18n";
 
 const mdItems = ref<OutlineItem[]>([]);
 const codeItems = ref<Row[]>([]);
@@ -43,13 +44,13 @@ const loading = ref(false);
 const isMd = computed(() => /\.md$/i.test(activePath.value));
 const extLabel = computed(() => {
   const m = activePath.value.match(/\.[^./\\]+$/);
-  return m ? m[0] : "未知";
+  return m ? m[0] : t("outline.unknownExt");
 });
 const server = computed<LspServerInfo | undefined>(() =>
   activePath.value ? lspServerForPath(activePath.value) : undefined,
 );
 
-// 统一成带层级的扁平项（Markdown 无类型，kind=0）。
+// Normalize into flat items with depth (Markdown has no types; kind=0).
 type Row = { name: string; kind: number; line: number; depth: number; detail?: string };
 const items = computed<Row[]>(() =>
   isMd.value
@@ -69,7 +70,7 @@ function convertSymbols(raw: any[]): Row[] {
       out.push({
         name: String(n.name ?? ""),
         kind: Number(n.kind ?? 0),
-        // LSP 行号为 0-based，Monaco 跳转用 1-based。
+        // LSP line numbers are 0-based; Monaco navigation uses 1-based.
         line: (sel?.start?.line ?? 0) + 1,
         depth,
         detail: n.detail ? String(n.detail) : undefined,
@@ -144,7 +145,7 @@ function jump(item: Row) {
   if (p) void openAt(p, item.line, 1);
 }
 
-// LSP SymbolKind → 字形 + 颜色类（1-based 枚举）。
+// LSP SymbolKind -> glyph + color class (1-based enum).
 const KIND: Record<number, { g: string; c: string }> = {
   5: { g: "C", c: "k-class" },
   6: { g: "ƒ", c: "k-method" },

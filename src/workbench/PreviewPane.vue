@@ -24,7 +24,8 @@ const props = defineProps<{
 
 const text = ref("");
 
-// 防抖刷新：大文档逐键重解析 + iframe 重渲很重，节流到 ~200ms（输入停顿后才渲染）。
+// Debounced refresh: re-parsing a large document and re-rendering the iframe per keystroke
+// is heavy, so throttle to ~200ms (render only after input pauses).
 const debouncedRefresh = debounce(refresh, 200);
 
 function refresh() {
@@ -42,7 +43,7 @@ let listener: { dispose(): void } | undefined;
 function attach() {
   listener?.dispose();
   listener = undefined;
-  // 切换文件立即刷新（取消挂起的防抖，避免拿到旧内容）。
+  // Refresh immediately on file switch (cancel pending debounce to avoid stale content).
   debouncedRefresh.cancel();
   const model = getModel(props.path);
   if (model) {
