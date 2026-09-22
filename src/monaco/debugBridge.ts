@@ -1,12 +1,16 @@
-// 调试 × Monaco 桥接：在编辑器槽位（glyph margin）点击切换断点，并把断点 / 当前执行行
-// 渲染成 Monaco 装饰。状态全部来自 debugService，这里只负责「编辑器侧」的呈现与交互。
-import * as monaco from "monaco-editor";
+// Debug x Monaco bridge: toggles breakpoints by clicking in the editor gutter
+// (glyph margin) and renders breakpoints / the current execution line as Monaco
+// decorations. All state comes from debugService; this layer only handles the
+// editor-side presentation and interaction.
+import type * as Monaco from "monaco-editor";
+import { getMonaco } from "@/monaco/loader";
 import { watch } from "vue";
 import { debug, toggleBreakpoint } from "@/services/debugService";
 import { files } from "@/services/fileService";
+import { t } from "@/i18n";
 
-// 与 editorService / lspBridge 一致的模型 URI 方案。
-function pathOf(model: monaco.editor.ITextModel): string {
+// Same model URI scheme as editorService / lspBridge.
+function pathOf(model: Monaco.editor.ITextModel): string {
   const raw = decodeURIComponent(model.uri.path);
   const idx = raw.indexOf("/workspace");
   let rest = idx >= 0 ? raw.slice(idx + "/workspace".length) : raw;
@@ -14,16 +18,17 @@ function pathOf(model: monaco.editor.ITextModel): string {
   return rest;
 }
 
-function absOf(model: monaco.editor.ITextModel): string {
+function absOf(model: Monaco.editor.ITextModel): string {
   const root = debug.rootReal || files.rootPath || "";
   return root + pathOf(model);
 }
 
-const attached = new Set<monaco.editor.IStandaloneCodeEditor>();
-const bpCol = new WeakMap<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
-const execCol = new WeakMap<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
+const attached = new Set<Monaco.editor.IStandaloneCodeEditor>();
+const bpCol = new WeakMap<Monaco.editor.IStandaloneCodeEditor, Monaco.editor.IEditorDecorationsCollection>();
+const execCol = new WeakMap<Monaco.editor.IStandaloneCodeEditor, Monaco.editor.IEditorDecorationsCollection>();
 
-function syncEditor(editor: monaco.editor.IStandaloneCodeEditor): void {
+function syncEditor(editor: Monaco.editor.IStandaloneCodeEditor): void {
+  const monaco = getMonaco();
   const model = editor.getModel();
   if (!model) return;
   const abs = absOf(model);
@@ -38,7 +43,7 @@ function syncEditor(editor: monaco.editor.IStandaloneCodeEditor): void {
       range: new monaco.Range(l, 1, l, 1),
       options: {
         glyphMarginClassName: "lumen-bp",
-        glyphMarginHoverMessage: { value: "断点 · 点击切换" },
+        glyphMarginHoverMessage: { value: t("debugPanel.breakpointHover") },
         stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
       },
     })),
@@ -50,6 +55,7 @@ function syncAll(): void {
 }
 
 function showExecutionLine(): void {
+  const monaco = getMonaco();
   for (const editor of attached) {
     let col = execCol.get(editor);
     if (!col) {
@@ -62,7 +68,7 @@ function showExecutionLine(): void {
       col.clear();
       continue;
     }
-    // 只在该文件对应的编辑器上画执行行。
+    // Draw the execution line only on the editor for this file.
     if (absOf(model) !== loc.path) {
       col.clear();
       continue;
@@ -81,8 +87,9 @@ function showExecutionLine(): void {
   }
 }
 
-// 给一个编辑器挂上调试交互（MonacoPane 在 onMounted 时调用）。
-export function attachDebug(editor: monaco.editor.IStandaloneCodeEditor): void {
+// Attach debug interaction to an editor (called by MonacoPane onMounted).
+export function attachDebug(editor: Monaco.editor.IStandaloneCodeEditor): void {
+  const monaco = getMonaco();
   editor.updateOptions({ glyphMargin: true });
   attached.add(editor);
 
@@ -108,7 +115,7 @@ export function attachDebug(editor: monaco.editor.IStandaloneCodeEditor): void {
   });
 }
 
-/** 初始化调试桥接：状态变化时刷新编辑器装饰。 */
+/** Initialize the debug bridge: refresh editor decorations on state change. */
 export function initDebugBridge(): void {
   watch(
     () => debug.breakpoints,

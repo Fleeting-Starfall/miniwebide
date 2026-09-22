@@ -3,7 +3,7 @@ import cssWorker from "monaco-editor/language/css/css.worker?worker";
 import htmlWorker from "monaco-editor/language/html/html.worker?worker";
 import jsonWorker from "monaco-editor/language/json/json.worker?worker";
 import tsWorker from "monaco-editor/language/typescript/ts.worker?worker";
-import * as monaco from "monaco-editor";
+import { getMonaco } from "@/monaco/loader";
 import {
   javascriptDefaults,
   typescriptDefaults,
@@ -23,9 +23,15 @@ self.MonacoEnvironment = {
   },
 };
 
-// 配置 Monaco 内置的 TypeScript / JavaScript 语言服务：
-// 现代编译选项 + 急切同步（让诊断面板能跨所有打开模型捕获错误）+ 诊断开关。
-// 注意：monaco.languages.typescript 在 0.56 已废弃，真正可用的 API 在 esm 贡献模块。
+// This module is dynamically imported by main.ts only after loadMonaco() has
+// resolved, so the Monaco runtime is guaranteed to be ready at module scope.
+const monaco = getMonaco();
+
+// Configure Monaco's built-in TypeScript / JavaScript language service:
+// modern compiler options + eager sync (so the diagnostics panel catches errors
+// across all open models) + diagnostics toggles.
+// Note: monaco.languages.typescript was deprecated in 0.56; the real API lives in
+// the esm contribution module.
 export function setupTypeScript(): void {
   const compilerOptions = {
     target: ScriptTarget.ESNext,
@@ -51,7 +57,7 @@ export function setupTypeScript(): void {
   typescriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: false,
     noSyntaxValidation: false,
-    diagnosticCodesToIgnore: [1375, 1378], // 异步生成器/顶层 await 等误报
+    diagnosticCodesToIgnore: [1375, 1378],  // false positives: async generators / top-level await
   });
   javascriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: false,

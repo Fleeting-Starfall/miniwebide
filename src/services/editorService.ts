@@ -1,10 +1,12 @@
-import * as monaco from "monaco-editor";
+import type * as Monaco from "monaco-editor";
+import { t } from "@/i18n";
 import { computed, reactive } from "vue";
 import { languageFromPath, languageName } from "@/fs/language";
-import { readFile, saveFile, files } from "@/services/fileService";
+import { readFile, saveFile, files, refreshDir } from "@/services/fileService";
 import { useProblemsStore, type Problem } from "@/stores/problems";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { expanded, revealPath } from "@/stores/treeInteractions";
 
 export type Tab = {
   path: string;
@@ -19,10 +21,14 @@ export type Group = {
   preview?: boolean;
 };
 
-const models = new Map<string, monaco.editor.ITextModel>();
+// Monaco runtime binding, set once by attachMonaco() after the lazy chunk loads.
+let monacoRef: typeof import("monaco-editor") | null = null;
+
+const models = new Map<string, Monaco.editor.ITextModel>();
 const saved = new Map<string, string>();
-const editorInstances = new Map<string, monaco.editor.IStandaloneCodeEditor>();
-// 最近关闭的编辑器栈（仅压入已完全关闭、不再被任何组引用的文件），用于「重新打开」。
+const editorInstances = new Map<string, Monaco.editor.IStandaloneCodeEditor>();
+// Stack of recently closed editors (only files fully closed and no longer referenced
+// by any group are pushed), for "reopen".
 const closedStack: string[] = [];
 let groupSeq = 0;
 
@@ -32,6 +38,9 @@ export const editors = reactive({
   error: "",
 });
 
+// Current cursor position (numeric line/column), used by the breadcrumb to locate the symbol at the cursor.
+export const cursor = reactive({ line: 1, column: 1 });
+
 function newGroupId(): string {
   return `g${++groupSeq}`;
 }
@@ -40,7 +49,7 @@ export const activeGroup = computed<Group | null>(
   () => editors.groups.find((g) => g.id === editors.activeGroupId) ?? editors.groups[0] ?? null,
 );
 
-// 兼容旧调用点：当前聚焦组的投影。
+// Backward-compatible alias: projection of the currently focused group.
 export const tabs = computed<Tab[]>(() => activeGroup.value?.tabs ?? []);
 export const activePath = computed<string>(() => activeGroup.value?.activePath ?? "");
 export const activeTab = computed<Tab | null>(
@@ -51,19 +60,20 @@ function fileName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-function uriFor(path: string): monaco.Uri {
+function uriFor(path: string): Monaco.Uri {
+  const monaco = monacoRef!;
   return monaco.Uri.parse(`lumen://workspace/${path}`);
 }
 
-export function getModel(path: string): monaco.editor.ITextModel | undefined {
+export function getModel(path: string): Monaco.editor.ITextModel | undefined {
   return models.get(path);
 }
 
-// 切换某文件的语法语言（覆盖按扩展名推断的结果，例如把 .vue 当 HTML）。
+// Switch a file's syntax language (overrides extension-based inference, e.g. treat .vue as HTML).
 export function changeLanguage(path: string, langId: string): void {
   const model = getModel(path);
   if (!model) return;
-  monaco.editor.setModelLanguage(model, langId);
+  monacoRef!.editor.setModelLanguage(model, langId);
   useWorkbenchStore().languageLabel = languageName(langId);
 }
 
@@ -92,13 +102,14 @@ async function savePath(path: string) {
     const tab = g.tabs.find((t) => t.path === path);
     if (tab) tab.dirty = false;
   }
-  useWorkbenchStore().statusMessage = `已自动保存 ${path}`;
+  useWorkbenchStore().statusMessage = t("editor.autoSaved", { path });
 }
 
-async function ensureModel(path: string): Promise<monaco.editor.ITextModel> {
+async function ensureModel(path: string): Promise<Monaco.editor.ITextModel> {
   let model = models.get(path);
   if (!model) {
     const file = await readFile(path);
+    const monaco = monacoRef!;
     model = monaco.editor.createModel(file.text, languageFromPath(path), uriFor(path));
     models.set(path, model);
     saved.set(path, file.text);
@@ -137,7 +148,7 @@ export async function openPath(path: string, groupId?: string): Promise<void> {
     workbench.languageLabel = languageFromPath(path);
     workbench.statusMessage = path;
   } catch (err) {
-    editors.error = err instanceof Error ? err.message : "打开失败";
+    editors.error = err instanceof Error ? err.message : t("fsErrors.openFailed");
     workbench.statusMessage = editors.error;
   }
 }
@@ -157,7 +168,7 @@ export function focusGroup(id: string) {
   if (editors.groups.some((g) => g.id === id)) editors.activeGroupId = id;
 }
 
-// 把当前文件拆到右侧新组并切换为预览模式（.md 渲染 / .html iframe）。
+// Split the current file into a new group on the right and switch it to preview mode (.md rendered / .html iframe).
 export function openPreview() {
   const src = activeGroup.value;
   if (!src || !src.activePath) return;
@@ -178,7 +189,7 @@ export function openPreview() {
   editors.activeGroupId = group.id;
 }
 
-// 把当前聚焦组的当前文件拆到右侧新组（共享同一份 Monaco model，不重复加载）。
+// Split the focused group's current file into a new right group (shares the same Monaco model, no reload).
 export function splitRight() {
   const src = activeGroup.value;
   if (!src || !src.activePath) return;
@@ -192,7 +203,7 @@ export function splitRight() {
   editors.activeGroupId = group.id;
 }
 
-// 搜索结果点击后，先打开文件再定位到匹配行。MonacoPane 监听 nonce 执行真正的滚动/选中。
+// After a search result click: open the file, then reveal the match line. MonacoPane listens for the nonce to scroll/select.
 export const revealTo = reactive({ path: "", line: 0, col: 0, len: 0, nonce: 0 });
 
 export async function openAt(path: string, line: number, col: number, len = 0): Promise<void> {
@@ -217,7 +228,7 @@ export async function saveActive(): Promise<void> {
     const tab = g.tabs.find((t) => t.path === path);
     if (tab) tab.dirty = false;
   }
-  useWorkbenchStore().statusMessage = `已保存 ${path}`;
+  useWorkbenchStore().statusMessage = t("editor.saved", { path });
 }
 
 export async function saveAll(): Promise<void> {
@@ -234,7 +245,7 @@ export async function saveAll(): Promise<void> {
       n += 1;
     }
   }
-  useWorkbenchStore().statusMessage = n ? `已保存 ${n} 个文件` : "没有需要保存的文件";
+  useWorkbenchStore().statusMessage = n ? t("editor.savedN", { count: n }) : t("editor.nothingToSave");
 }
 
 export function closeTab(path: string, groupId?: string) {
@@ -244,7 +255,7 @@ export function closeTab(path: string, groupId?: string) {
     if (index < 0) continue;
     const tab = group.tabs[index];
     if (tab.dirty) {
-      const ok = window.confirm(`${tab.name} 有未保存更改，确定关闭？`);
+      const ok = window.confirm(t("editor.confirmClose", { name: tab.name }));
       if (!ok) return;
     }
     group.tabs.splice(index, 1);
@@ -263,20 +274,20 @@ export function closeTab(path: string, groupId?: string) {
   }
 }
 
-// 关闭当前聚焦组的当前标签（命令 ⌘W）。
+// Close the focused group's current tab (command ⌘W).
 export function closeActiveTab() {
   const group = activeGroup.value;
   if (!group || !group.activePath) return;
   closeTab(group.activePath, group.id);
 }
 
-// 关闭一个组内的一批标签：先统一确认未保存项（任一项取消则整体中止），
-// 再批量移除，并回收不再被任何组引用的 Monaco model。
+// Close a batch of tabs in a group: first confirm unsaved items (any cancel aborts),
+// then remove them in bulk and dispose Monaco models no longer referenced by any group.
 function closeTabsInGroup(group: Group, paths: string[]) {
   const unique = [...new Set(paths)];
   for (const path of unique) {
     const tab = group.tabs.find((t) => t.path === path);
-    if (tab?.dirty && !window.confirm(`${tab.name} 有未保存更改，确定关闭？`)) return;
+    if (tab?.dirty && !window.confirm(t("editor.confirmClose", { name: tab.name }))) return;
   }
   for (const path of unique) {
     const index = group.tabs.findIndex((t) => t.path === path);
@@ -300,14 +311,14 @@ function closeTabsInGroup(group: Group, paths: string[]) {
   }
 }
 
-// 关闭组内除 path 外的所有标签。
+// Close all tabs in the group except path.
 export function closeOthers(path: string, groupId?: string) {
   const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
   if (!group) return;
   closeTabsInGroup(group, group.tabs.filter((t) => t.path !== path).map((t) => t.path));
 }
 
-// 关闭 path 右侧（索引更大）的所有标签。
+// Close all tabs to the right of path (higher indices).
 export function closeToRight(path: string, groupId?: string) {
   const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
   if (!group) return;
@@ -316,7 +327,7 @@ export function closeToRight(path: string, groupId?: string) {
   closeTabsInGroup(group, group.tabs.slice(idx + 1).map((t) => t.path));
 }
 
-// 关闭 path 左侧（索引更小）的所有标签。
+// Close all tabs to the left of path (lower indices).
 export function closeToLeft(path: string, groupId?: string) {
   const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
   if (!group) return;
@@ -325,7 +336,8 @@ export function closeToLeft(path: string, groupId?: string) {
   closeTabsInGroup(group, group.tabs.slice(0, idx).map((t) => t.path));
 }
 
-// 把文件路径写入剪贴板；relative=true 时复制相对工作目录的路径（无 root 时退化为绝对路径）。
+// Copy the file path to the clipboard; relative=true copies the path relative to the
+// workspace (degrades to absolute when there is no root).
 export async function copyPath(path: string, relative = false): Promise<void> {
   let text = path;
   if (relative && files.rootPath && path.startsWith(files.rootPath)) {
@@ -333,9 +345,9 @@ export async function copyPath(path: string, relative = false): Promise<void> {
   }
   try {
     await navigator.clipboard.writeText(text);
-    useWorkbenchStore().statusMessage = relative ? `已复制相对路径：${text}` : `已复制路径：${text}`;
+    useWorkbenchStore().statusMessage = relative ? t("editor.copiedRelPath", { path: text }) : t("editor.copiedPath", { path: text });
   } catch {
-    useWorkbenchStore().statusMessage = "复制失败（剪贴板不可用）";
+    useWorkbenchStore().statusMessage = t("editor.copyFailed");
   }
 }
 
@@ -365,11 +377,39 @@ export function closeGroup(id?: string) {
 }
 
 export function updateCursor(line: number, column: number) {
+  cursor.line = line;
+  cursor.column = column;
   useWorkbenchStore().cursorLabel = `Ln ${line}, Col ${column}`;
 }
 
-// 编辑器实例注册表：供扩展在光标处插入文本等操作。
-export function registerEditorInstance(groupId: string, editor: monaco.editor.IStandaloneCodeEditor) {
+// Reveal and expand a path in the sidebar explorer (files highlight their active line; directories expand).
+export async function revealInExplorer(path: string): Promise<void> {
+  const store = useWorkbenchStore();
+  store.setActivity("explorer");
+  // path is treated as a file: expand all its parents; pass isDir=true to expand the directory itself.
+  const isDir = files.listing.get(path)?.[0]?.kind === "directory";
+  const segs = path.split("/").filter(Boolean);
+  if (segs.length === 0) return;
+  let cur = "";
+  const targets: string[] = [];
+  for (let i = 0; i < segs.length; i++) {
+    cur = cur ? `${cur}/${segs[i]}` : segs[i];
+    const isLeaf = i === segs.length - 1;
+    if (!isLeaf || isDir) targets.push(cur);
+  }
+  for (const d of targets) {
+    expanded.add(d);
+    try {
+      await refreshDir(d);
+    } catch {
+      /* The directory may not be loaded yet; FileTree loads on mount */
+    }
+  }
+  await revealPath(path);
+}
+
+// Editor instance registry: lets extensions insert text at the cursor, etc.
+export function registerEditorInstance(groupId: string, editor: Monaco.editor.IStandaloneCodeEditor) {
   editorInstances.set(groupId, editor);
 }
 
@@ -377,23 +417,23 @@ export function unregisterEditorInstance(groupId: string) {
   editorInstances.delete(groupId);
 }
 
-export function getActiveEditor(): monaco.editor.IStandaloneCodeEditor | undefined {
+export function getActiveEditor(): Monaco.editor.IStandaloneCodeEditor | undefined {
   const id = editors.activeGroupId;
   return editorInstances.get(id);
 }
 
-// 重新打开最近关闭的编辑器（从 closedStack 取最近一个），命令「重新打开已关闭的编辑器」。
+// Reopen the most recently closed editor (from closedStack); command "Reopen Closed Editor".
 export function reopenClosed() {
   const path = closedStack.pop();
   if (!path) {
-    useWorkbenchStore().statusMessage = "没有可重新打开的编辑器";
+    useWorkbenchStore().statusMessage = t("editor.noReopen");
     return;
   }
   void openPath(path);
 }
 
-// 在聚焦的编辑器上执行一个 Monaco 内置动作（格式化、注释、折叠等）。
-// 没有打开的编辑器时安全返回 false，调用方可据此给提示。
+// Run a built-in Monaco action on the focused editor (format, comment, fold, etc.).
+// Safely returns false when no editor is open; callers can prompt accordingly.
 export async function runEditorAction(actionId: string): Promise<boolean> {
   const editor = getActiveEditor();
   if (!editor) return false;
@@ -403,39 +443,43 @@ export async function runEditorAction(actionId: string): Promise<boolean> {
   return true;
 }
 
-// 聚合所有打开文件的 Monaco 诊断（JSON / TS / 语言服务标记）到问题面板。
+// Aggregate Monaco diagnostics (JSON / TS / language-server markers) from all open files into the Problems panel.
 const problemMap = new Map<string, Problem[]>();
 
 function severityOf(sev: number): Problem["severity"] {
-  if (sev >= monaco.MarkerSeverity.Error) return "error";
-  if (sev >= monaco.MarkerSeverity.Warning) return "warning";
+  if (sev >= monacoRef!.MarkerSeverity.Error) return "error";
+  if (sev >= monacoRef!.MarkerSeverity.Warning) return "warning";
   return "info";
 }
 
-monaco.editor.onDidChangeMarkers((changedUris) => {
-  for (const uri of changedUris) {
-    const path = uri.path.replace(/^\/workspace\//, "");
-    const markers = monaco.editor.getModelMarkers({ resource: uri });
-    if (markers.length === 0) {
-      problemMap.delete(path);
-    } else {
-      const name = path.split("/").pop() ?? path;
-      problemMap.set(
-        path,
-        markers.map((m) => ({
+/** Bind the Monaco runtime and start aggregating diagnostics. Called once from main.ts after loadMonaco(). */
+export function attachMonaco(monaco: typeof import("monaco-editor")): void {
+  monacoRef = monaco;
+  monaco.editor.onDidChangeMarkers((changedUris) => {
+    for (const uri of changedUris) {
+      const path = uri.path.replace(/^\/workspace\//, "");
+      const markers = monaco.editor.getModelMarkers({ resource: uri });
+      if (markers.length === 0) {
+        problemMap.delete(path);
+      } else {
+        const name = path.split("/").pop() ?? path;
+        problemMap.set(
           path,
-          name,
-          line: m.startLineNumber,
-          col: m.startColumn,
-          severity: severityOf(m.severity),
-          message: m.message,
-        })),
-      );
+          markers.map((m) => ({
+            path,
+            name,
+            line: m.startLineNumber,
+            col: m.startColumn,
+            severity: severityOf(m.severity),
+            message: m.message,
+          })),
+        );
+      }
     }
-  }
-  const store = useProblemsStore();
-  const all: Problem[] = [];
-  for (const list of problemMap.values()) all.push(...list);
-  all.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.col - b.col);
-  store.problems = all;
-});
+    const store = useProblemsStore();
+    const all: Problem[] = [];
+    for (const list of problemMap.values()) all.push(...list);
+    all.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.col - b.col);
+    store.problems = all;
+  });
+}

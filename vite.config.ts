@@ -16,7 +16,14 @@ export default defineConfig({
     include: ['monaco-editor'],
   },
   build: {
-    // 把 Monaco（~3MB 的编辑器内核）拆成独立 chunk：首屏主块变小、浏览器可并行加载并单独缓存。
+    // Monaco is now loaded lazily (dynamic import via src/monaco/loader.ts), so it is
+    // emitted as an on-demand async chunk instead of being bundled into the initial page.
+    // manualChunks still keeps all monaco-editor internals (incl. the TS language
+    // service register module) in one chunk so the browser caches it as a single unit.
+    // The warning limit is raised because the Monaco core (~4.3 MB) and the TypeScript
+    // web worker (~6.9 MB) are large third-party assets by design; they are async
+    // chunks / worker files and never part of the initial load.
+    chunkSizeWarningLimit: 8000,
     rolldownOptions: {
       output: {
         manualChunks(id: string) {

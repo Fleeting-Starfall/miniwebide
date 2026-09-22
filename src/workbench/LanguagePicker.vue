@@ -5,7 +5,7 @@
         ref="input"
         v-model="query"
         class="lp-input"
-        placeholder="选择语言模式…"
+        :placeholder="t('langPicker.placeholder')"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
         @keydown.enter.prevent="choose(filtered[sel]?.id)"
@@ -21,9 +21,9 @@
         >
           <FileIcon v-if="samplePath(item.id)" :path="samplePath(item.id)!" />
           <span class="lp-name">{{ item.name }}</span>
-          <span v-if="item.id === current" class="lp-cur">当前</span>
+          <span v-if="item.id === current" class="lp-cur">{{ t("langPicker.current") }}</span>
         </li>
-        <li v-if="!filtered.length" class="lp-empty">无匹配语言</li>
+        <li v-if="!filtered.length" class="lp-empty">{{ t("langPicker.empty") }}</li>
       </ul>
     </div>
   </div>
@@ -31,11 +31,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import * as monaco from "monaco-editor";
+import { loadMonaco } from "@/monaco/loader";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { activePath, changeLanguage } from "@/services/editorService";
 import { languageFromPath } from "@/fs/language";
 import FileIcon from "@/ui/FileIcon.vue";
+import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const query = ref("");
@@ -44,16 +45,28 @@ const input = ref<HTMLInputElement | null>(null);
 
 type Item = { id: string; name: string };
 
-const all = monaco.languages.getLanguages().map((l) => ({
-  id: l.id,
-  name: l.aliases?.find((a) => a && a.toLowerCase() !== l.id) ?? l.aliases?.[0] ?? l.id,
-}));
+const all = ref<Item[]>([]);
+// Monaco is loaded lazily; fetch the language list when the picker opens for the
+// first time so the initial page does not pull in the editor bundle.
+watch(
+  () => store.languagePickerOpen,
+  async (open) => {
+    if (!open || all.value.length) return;
+    const monaco = await loadMonaco();
+    all.value = monaco.languages.getLanguages().map((l) => ({
+      id: l.id,
+      name: l.aliases?.find((a) => a && a.toLowerCase() !== l.id) ?? l.aliases?.[0] ?? l.id,
+    }));
+  },
+);
 
 const current = computed(() => (activePath.value ? languageFromPath(activePath.value) : ""));
 
 const filtered = computed<Item[]>(() => {
   const q = query.value.trim().toLowerCase();
-  const list = q ? all.filter((l) => l.name.toLowerCase().includes(q) || l.id.includes(q)) : all;
+  const list = q
+    ? all.value.filter((l) => l.name.toLowerCase().includes(q) || l.id.includes(q))
+    : all.value;
   return list.sort((a, b) => {
     if (a.id === current.value) return -1;
     if (b.id === current.value) return 1;

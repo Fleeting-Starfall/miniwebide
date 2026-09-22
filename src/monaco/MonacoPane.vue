@@ -3,7 +3,8 @@
 </template>
 
 <script setup lang="ts">
-import * as monaco from "monaco-editor";
+import type * as Monaco from "monaco-editor";
+import { loadMonaco, getMonaco } from "@/monaco/loader";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   getModel,
@@ -23,7 +24,7 @@ const props = defineProps<{
 }>();
 
 const host = ref<HTMLElement | null>(null);
-let editor: monaco.editor.IStandaloneCodeEditor | null = null;
+let editor: Monaco.editor.IStandaloneCodeEditor | null = null;
 
 const store = useWorkbenchStore();
 const settings = useSettingsStore().settings;
@@ -74,8 +75,9 @@ function applyReveal() {
   editor.revealLineInCenter(line);
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (!host.value) return;
+  const monaco = await loadMonaco();
   editor = monaco.editor.create(host.value, {
     model: null,
     theme: store.resolvedTheme === "night" ? "lumen-night" : "lumen-day",
@@ -119,13 +121,13 @@ onMounted(() => {
   attachDebug(editor);
 });
 
-// 切换文件：复用同一编辑器实例，仅换 model（共享 Monaco model，光标/撤销栈各自独立）。
+// Switch files: reuse one editor instance, only swap the model (shared Monaco model; cursor / undo stacks are per-file).
 watch(
   () => props.path,
   () => bindModel(),
 );
 
-// 搜索跳转：文件已打开、模型绑定后再定位，避免异步时序错位。
+// Search jump: locate only after the file is open and the model is bound, to avoid async race conditions.
 watch(
   () => revealTo.nonce,
   () => {
@@ -133,7 +135,7 @@ watch(
   },
 );
 
-// 仅聚焦的组抢光标，避免多实例互相抢焦点。
+// Only the focused group claims the cursor, so multiple instances do not fight for focus.
 watch(
   () => props.active,
   (isActive) => {
@@ -144,7 +146,7 @@ watch(
 watch(
   () => store.resolvedTheme,
   (theme) => {
-    monaco.editor.setTheme(theme === "night" ? "lumen-night" : "lumen-day");
+    getMonaco().editor.setTheme(theme === "night" ? "lumen-night" : "lumen-day");
   },
 );
 

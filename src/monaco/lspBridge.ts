@@ -1,8 +1,12 @@
-// LSP × Monaco 桥接：把 Monaco 的语言特性请求（悬停/补全/跳转/重命名/符号）转给真实语言服务器，
-// 并把语言服务器推送的诊断转成 Monaco marker（从而自动进入问题面板与编辑器波浪线）。
-// 这是让 Lumen 从「带高亮的记事本」变成真正 IDE 的关键一层。
-import * as monaco from "monaco-editor";
+// LSP x Monaco bridge: forwards Monaco language feature requests (hover / completion /
+// go-to-definition / rename / symbols) to a real language server, and converts the
+// server-pushed diagnostics into Monaco markers (which feed the Problems panel and
+// editor squiggles). This is the key layer that turns Lumen from a "highlighted
+// notepad" into a real IDE.
+import type * as Monaco from "monaco-editor";
+import { getMonaco } from "@/monaco/loader";
 import { getModel, openPath } from "@/services/editorService";
+import { t } from "@/i18n";
 import { useProblemsStore, type Problem } from "@/stores/problems";
 import { debounce } from "@/services/debounce";
 import {
@@ -16,13 +20,17 @@ import {
   type LspDiagnostic,
 } from "@/services/lspService";
 
-// 与 editorService 保持一致的模型 URI 方案，否则 Monaco 认不出同一份文档。
-function uriForPath(path: string): monaco.Uri {
+// This bridge is loaded only after loadMonaco() has resolved (see main.ts initMonacoRuntime),
+// so the Monaco runtime is guaranteed to be available at module scope.
+const monaco = getMonaco();
+
+// Keep the model URI scheme consistent with editorService, or Monaco will not recognize the same document.
+function uriForPath(path: string): Monaco.Uri {
   return monaco.Uri.parse(`lumen://workspace/${path}`);
 }
 
-// 从模型 URI 还原绝对路径（兼容 workspace 作为 authority 或 path 前缀两种解析结果）。
-function pathOf(model: monaco.editor.ITextModel): string {
+// Recover the absolute path from the model URI (handles both workspace-as-authority and path-prefix resolutions).
+function pathOf(model: Monaco.editor.ITextModel): string {
   const raw = decodeURIComponent(model.uri.path);
   const idx = raw.indexOf("/workspace");
   let rest = idx >= 0 ? raw.slice(idx + "/workspace".length) : raw;
@@ -38,13 +46,13 @@ function uriToPath(uri: string): string {
   return uri.replace(/^file:\/\//, "");
 }
 
-// LSP 位置是 0-based，Monaco 是 1-based —— 必须转换，否则全部偏移一行一列。
+// LSP positions are 0-based, Monaco is 1-based -- must convert, or everything shifts by one line/column.
 type LspRangeLike = {
   start: { line: number; character: number };
   end: { line: number; character: number };
 };
 
-function toMonacoRange(r: LspRangeLike): monaco.Range {
+function toMonacoRange(r: LspRangeLike): Monaco.Range {
   return new monaco.Range(
     r.start.line + 1,
     r.start.character + 1,
@@ -53,19 +61,19 @@ function toMonacoRange(r: LspRangeLike): monaco.Range {
   );
 }
 
-function lspPosition(position: monaco.Position) {
+function lspPosition(position: Monaco.Position) {
   return { line: position.lineNumber - 1, character: position.column - 1 };
 }
 
-function lspRange(r: monaco.Range) {
+function lspRange(r: Monaco.Range) {
   return {
     start: { line: r.startLineNumber - 1, character: r.startColumn - 1 },
     end: { line: r.endLineNumber - 1, character: r.endColumn - 1 },
   };
 }
 
-// LSP 诊断/编辑 → Monaco 结构。
-function markerSeverityToLsp(sev: monaco.MarkerSeverity): number {
+// LSP diagnostics/edits -> Monaco structures.
+function markerSeverityToLsp(sev: Monaco.MarkerSeverity): number {
   switch (sev) {
     case monaco.MarkerSeverity.Error:
       return 1;
@@ -78,7 +86,7 @@ function markerSeverityToLsp(sev: monaco.MarkerSeverity): number {
   }
 }
 
-function toMonacoWorkspaceEdit(edit: any): monaco.languages.WorkspaceEdit {
+function toMonacoWorkspaceEdit(edit: any): Monaco.languages.WorkspaceEdit {
   const edits: any[] = [];
   const changes = (edit && edit.changes) ?? {};
   for (const [uri, list] of Object.entries(changes)) {
@@ -99,13 +107,14 @@ function toMonacoWorkspaceEdit(edit: any): monaco.languages.WorkspaceEdit {
       });
     }
   }
-  return { edits } as monaco.languages.WorkspaceEdit;
+  return { edits } as Monaco.languages.WorkspaceEdit;
 }
 
-// 注意：本构建的 monaco ESM 未导出 monaco.commands（运行时为 undefined），
-// 故 codeAction 仅处理带 edit（WorkspaceEdit）的类型——Monaco 会直接应用编辑；
-// 纯 command 型（如部分「提取函数」）暂不强求，避免依赖不可用的命令服务。
-function severityOf(sev: number | undefined): monaco.MarkerSeverity {
+// Note: this build's monaco ESM does not export monaco.commands (undefined at runtime),
+// so codeAction only handles actions with an edit (WorkspaceEdit) -- Monaco applies it
+// directly; pure command actions (e.g. some "extract function") are skipped to avoid
+// depending on an unavailable command service.
+function severityOf(sev: number | undefined): Monaco.MarkerSeverity {
   switch (sev) {
     case 1:
       return monaco.MarkerSeverity.Error;
@@ -139,7 +148,7 @@ const COMPLETION_KIND: Record<number, number> = {
   19: 22, 20: 16, 21: 14, 22: 6, 23: 10, 24: 11, 25: 23,
 };
 
-// ---------- 文档同步 ----------
+// ---------- Document sync ----------
 
 const versions = new Map<string, number>();
 const attached = new Set<string>(); // model.id
@@ -151,11 +160,11 @@ function nextVersion(path: string): number {
   return v;
 }
 
-async function attachModel(model: monaco.editor.ITextModel): Promise<void> {
+async function attachModel(model: Monaco.editor.ITextModel): Promise<void> {
   if (attached.has(model.id)) return;
   const path = pathOf(model);
   const info = lspServerForPath(path);
-  if (!info) return; // 没有对应语言服务器（或该语言交给 Monaco 内置服务）
+  if (!info) return;  // no matching language server (or the language is handled by Monaco built-ins)
   attached.add(model.id);
   langOfModel.set(model.id, info.language);
 
@@ -174,7 +183,7 @@ async function attachModel(model: monaco.editor.ITextModel): Promise<void> {
     },
   });
 
-  // 内容变化用全量同步（简单可靠），防抖 300ms 避免每键击都打满管道。
+  // Use full sync on content changes (simple and reliable), debounced 300ms so every keystroke does not flood the pipe.
   const push = debounce(() => {
     void lspNotify(info.language, "textDocument/didChange", {
       textDocument: { uri, version: nextVersion(path) },
@@ -191,20 +200,20 @@ async function attachModel(model: monaco.editor.ITextModel): Promise<void> {
   });
 }
 
-// ---------- Provider 注册 ----------
+// ---------- Provider registration ----------
 
 const registeredLangs = new Set<string>();
 
-/** 把 LSP 返回的 Location / LocationLink 转成 Monaco 位置；必要时先把目标文件载入。 */
-async function toLocations(res: unknown): Promise<monaco.languages.Location[]> {
+/** Convert LSP Location / LocationLink into Monaco positions; load the target file first if needed. */
+async function toLocations(res: unknown): Promise<Monaco.languages.Location[]> {
   const arr = Array.isArray(res) ? (res as Record<string, unknown>[]) : res ? [res as Record<string, unknown>] : [];
-  const out: monaco.languages.Location[] = [];
+  const out: Monaco.languages.Location[] = [];
   for (const item of arr) {
     const uri = (item.targetUri ?? item.uri) as string | undefined;
     const range = (item.targetRange ?? item.range) as LspRangeLike | undefined;
     if (!uri || !range) continue;
     const path = uriToPath(uri);
-    // 目标文件尚未打开时先加载，否则 Monaco 拿着没有模型的 URI 无法跳转。
+    // Load the target file first if not open; Monaco cannot jump to a URI without a model.
     if (!getModel(path)) {
       try {
         await openPath(path);
@@ -221,7 +230,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
   if (registeredLangs.has(monacoLang)) return;
   registeredLangs.add(monacoLang);
 
-  // 悬停
+  // Hover
   monaco.languages.registerHoverProvider(monacoLang, {
     async provideHover(model, position) {
       const path = pathOf(model);
@@ -250,7 +259,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 补全
+  // Completion
   monaco.languages.registerCompletionItemProvider(monacoLang, {
     triggerCharacters: [".", ":", "(", '"', "'", "/"],
     async provideCompletionItems(model, position) {
@@ -278,7 +287,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
           const doc = it.documentation as string | { value?: string } | undefined;
           return {
             label: String(it.label ?? ""),
-            kind: COMPLETION_KIND[Number(it.kind) || 0] as monaco.languages.CompletionItemKind,
+            kind: COMPLETION_KIND[Number(it.kind) || 0] as Monaco.languages.CompletionItemKind,
             detail: (it.detail as string) ?? undefined,
             documentation: typeof doc === "string" ? doc : doc?.value,
             insertText: (it.insertText as string) ?? (it.textEdit as { newText?: string })?.newText ?? String(it.label ?? ""),
@@ -294,7 +303,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 转到定义
+  // Go to definition
   monaco.languages.registerDefinitionProvider(monacoLang, {
     async provideDefinition(model, position) {
       const path = pathOf(model);
@@ -308,7 +317,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 查找引用
+  // Find references
   monaco.languages.registerReferenceProvider(monacoLang, {
     async provideReferences(model, position) {
       const path = pathOf(model);
@@ -326,7 +335,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 重命名
+  // Rename
   monaco.languages.registerRenameProvider(monacoLang, {
     async provideRenameEdits(model, position, newName) {
       const path = pathOf(model);
@@ -344,7 +353,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
         15000,
       );
       if (!res) return null;
-      const edits: monaco.languages.IWorkspaceTextEdit[] = [];
+      const edits: Monaco.languages.IWorkspaceTextEdit[] = [];
       const pushEdit = (uri: string, e: { range: LspRangeLike; newText: string }) => {
         const p = uriToPath(uri);
         edits.push({
@@ -367,7 +376,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 文档符号（大纲 / Ctrl+Shift+O）
+  // Document symbols (outline / Ctrl+Shift+O)
   monaco.languages.registerDocumentSymbolProvider(monacoLang, {
     async provideDocumentSymbols(model) {
       const path = pathOf(model);
@@ -378,8 +387,8 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
         10000,
       );
       const list = Array.isArray(res) ? res : [];
-      // LSP SymbolKind(1..26) → Monaco SymbolKind(0..25)，整体减一即可。
-      const convert = (items: Record<string, unknown>[]): monaco.languages.DocumentSymbol[] =>
+      // LSP SymbolKind (1..26) -> Monaco SymbolKind (0..25): subtract one.
+      const convert = (items: Record<string, unknown>[]): Monaco.languages.DocumentSymbol[] =>
         items.map((s) => {
           const loc = s.location as { range: LspRangeLike } | undefined;
           const range = (s.range as LspRangeLike) ?? loc?.range;
@@ -389,7 +398,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
           return {
             name: String(s.name ?? ""),
             detail: (s.detail as string) ?? "",
-            kind: Math.max(0, kind - 1) as monaco.languages.SymbolKind,
+            kind: Math.max(0, kind - 1) as Monaco.languages.SymbolKind,
             tags: [],
             range: toMonacoRange(range),
             selectionRange: toMonacoRange(sel),
@@ -400,7 +409,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 快速修复 / 重构（codeAction）
+  // Quick fixes / refactorings (codeAction)
   monaco.languages.registerCodeActionProvider(monacoLang, {
     async provideCodeActions(model, range, context) {
       const path = pathOf(model);
@@ -424,11 +433,11 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
         8000,
       );
       if (!res) return { actions: [], dispose: () => {} };
-      const actions: monaco.languages.CodeAction[] = [];
+      const actions: Monaco.languages.CodeAction[] = [];
       for (const a of res) {
         if (!a || !a.edit) continue;
         actions.push({
-          title: String(a.title ?? "修复"),
+          title: String(a.title ?? t("commands.quickFix")),
           kind: (a.kind as any) || undefined,
           edit: toMonacoWorkspaceEdit(a.edit),
         });
@@ -437,7 +446,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 格式化（走语言服务器，如 gofmt）
+  // Formatting (via the language server, e.g. gofmt)
   monaco.languages.registerDocumentFormattingEditProvider(monacoLang, {
     async provideDocumentFormattingEdits(model) {
       const path = pathOf(model);
@@ -456,7 +465,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
     },
   });
 
-  // 选区格式化
+  // Format selection
   monaco.languages.registerDocumentRangeFormattingEditProvider(monacoLang, {
     async provideDocumentRangeFormattingEdits(model, range) {
       const path = pathOf(model);
@@ -477,7 +486,7 @@ function registerProvidersOnce(monacoLang: string, lspLang: string) {
   });
 }
 
-// ---------- 诊断：LSP → Monaco marker ----------
+// ---------- Diagnostics: LSP -> Monaco markers ----------
 
 const markedModels = new Set<string>();
 
@@ -513,7 +522,7 @@ async function syncDiagnostics(): Promise<void> {
           startColumn: r.startColumn,
           endLineNumber: r.endLineNumber,
           endColumn: r.endColumn,
-        } satisfies monaco.editor.IMarkerData;
+        } satisfies Monaco.editor.IMarkerData;
       }),
     );
     const name = path.split("/").pop() ?? path;
@@ -528,17 +537,17 @@ async function syncDiagnostics(): Promise<void> {
       });
     }
   }
-  // 同步进「问题」面板（LSP 是当前唯一诊断来源）。
+  // Feed into the Problems panel (LSP is currently the only diagnostics source).
   useProblemsStore().problems = allProblems;
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
 
-/** 初始化 LSP 桥接：探测服务器、接管新建模型、开始诊断轮询。 */
+/** Initialize the LSP bridge: probe servers, take over new models, start diagnostic polling. */
 export async function initLspBridge(): Promise<void> {
   await refreshLspServers();
   const usable = lsp.servers.filter((s) => s.available).length;
-  if (usable === 0) return; // 没装任何语言服务器，安静跳过，不打扰用户
+  if (usable === 0) return;  // no language servers installed; skip quietly
 
   monaco.editor.onDidCreateModel((model) => {
     void attachModel(model);

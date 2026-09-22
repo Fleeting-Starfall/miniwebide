@@ -1,5 +1,6 @@
 import { reactive } from "vue";
-import * as monaco from "monaco-editor";
+import type * as Monaco from "monaco-editor";
+import { getMonaco } from "@/monaco/loader";
 import { registerCommand, type Command } from "@/services/commands";
 import { activePath, getActiveEditor, getModel, saveActive } from "@/services/editorService";
 import { useWorkbenchStore } from "@/stores/workbench";
@@ -10,24 +11,29 @@ import {
   trimTrailingWhitespace,
   utf8ToBase64,
 } from "@/services/extensionUtils";
+import { t } from "@/i18n";
 
-// 轻量扩展宿主：扩展以纯对象贡献命令，经命令系统接入；可在侧栏启用/禁用。
+// Lightweight extension host: extensions contribute commands as plain objects,
+// wired through the command system, and can be enabled/disabled in the sidebar.
 export type ExtensionContext = {
   registerCommand: (command: Command) => void;
   status: (message: string) => void;
 };
 
+// Names/descriptions may be functions so they re-evaluate on locale switch.
+export type LocalizedText = string | (() => string);
+
 export type Extension = {
   id: string;
-  name: string;
-  description: string;
+  name: LocalizedText;
+  description: LocalizedText;
   activate: (ctx: ExtensionContext) => void;
 };
 
 export type ExtensionState = {
   id: string;
-  name: string;
-  description: string;
+  name: LocalizedText;
+  description: LocalizedText;
   enabled: boolean;
 };
 
@@ -63,27 +69,28 @@ export function setExtensionEnabled(id: string, enabled: boolean) {
 function guard(ext: Extension, run: () => void): () => void {
   return () => {
     if (!isExtensionEnabled(ext.id)) {
-      useWorkbenchStore().statusMessage = `扩展「${ext.name}」已禁用`;
+      const nm = typeof ext.name === "function" ? ext.name() : ext.name;
+      useWorkbenchStore().statusMessage = t("ext.disabled", { name: nm });
       return;
     }
     run();
   };
 }
 
-// ---------- 内置扩展 ----------
+// ---------- Built-in extensions ----------
 
 const formatJsonExt: Extension = {
   id: "lumen.formatJson",
-  name: "格式化 JSON",
-  description: "把当前打开的 JSON 文件格式化为两空格缩进。",
+  name: () => t("ext.formatJson"),
+  description: () => t("ext.formatJsonDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.formatJson",
-      title: "扩展：格式化 JSON",
+      title: () => t("ext.formatJsonCmd"),
       run: guard(formatJsonExt, () => {
         const path = activePath.value;
         if (!path) {
-          ctx.status("没有打开的文件");
+          ctx.status(t("ext.statusNoFile"));
           return;
         }
         const model = getModel(path);
@@ -92,9 +99,11 @@ const formatJsonExt: Extension = {
           const obj = JSON.parse(model.getValue());
           model.setValue(JSON.stringify(obj, null, 2) + "\n");
           void saveActive();
-          ctx.status(`已格式化 ${path}`);
+          ctx.status(t("ext.statusFormatted", { path }));
         } catch (e) {
-          ctx.status("JSON 解析失败：" + (e instanceof Error ? e.message : String(e)));
+          ctx.status(
+            t("ext.statusJsonFailed", { detail: e instanceof Error ? e.message : String(e) }),
+          );
         }
       }),
     });
@@ -103,16 +112,16 @@ const formatJsonExt: Extension = {
 
 const insertTimestampExt: Extension = {
   id: "lumen.insertTimestamp",
-  name: "插入时间戳",
-  description: "在光标处插入当前 ISO 时间戳。",
+  name: () => t("ext.insertTimestamp"),
+  description: () => t("ext.insertTimestampDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.insertTimestamp",
-      title: "扩展：插入时间戳",
+      title: () => t("ext.insertTimestampCmd"),
       run: guard(insertTimestampExt, () => {
         const editor = getActiveEditor();
         if (!editor) {
-          ctx.status("没有聚焦的编辑器");
+          ctx.status(t("ext.statusNoEditor"));
           return;
         }
         const selection = editor.getSelection();
@@ -122,14 +131,16 @@ const insertTimestampExt: Extension = {
           { range: selection, text: ts, forceMoveMarkers: true },
         ]);
         editor.focus();
-        ctx.status("已插入时间戳");
+        ctx.status(t("ext.statusInserted"));
       }),
     });
   },
 };
 
-// 计算要排序/处理的行范围：无选区→整篇；有选区且结束列在第 1 列→不含结尾那一行。
-function selectionLineRange(editor: monaco.editor.IStandaloneCodeEditor): monaco.IRange {
+// Compute the line range to sort/process: no selection -> whole doc; selection whose
+// end column is column 1 -> exclude the trailing line.
+function selectionLineRange(editor: Monaco.editor.IStandaloneCodeEditor): Monaco.IRange {
+  const monaco = getMonaco();
   const model = editor.getModel();
   if (!model) return new monaco.Range(1, 1, 1, 1);
   const sel = editor.getSelection();
@@ -139,10 +150,11 @@ function selectionLineRange(editor: monaco.editor.IStandaloneCodeEditor): monaco
   return new monaco.Range(sel.startLineNumber, 1, endLine, model.getLineMaxColumn(endLine));
 }
 
-// 取选区文本；无选区则取整篇。返回范围与文本。
+// Get the selection text, or the whole document if there is no selection. Returns range and text.
 function selectionOrFull(
-  editor: monaco.editor.IStandaloneCodeEditor,
-): { range: monaco.IRange; text: string } {
+  editor: Monaco.editor.IStandaloneCodeEditor,
+): { range: Monaco.IRange; text: string } {
+  const monaco = getMonaco();
   const model = editor.getModel();
   if (!model) return { range: new monaco.Range(1, 1, 1, 1), text: "" };
   const sel = editor.getSelection();
@@ -155,16 +167,16 @@ function selectionOrFull(
 
 const sortLinesExt: Extension = {
   id: "lumen.sortLines",
-  name: "排序选中行",
-  description: "把选中行按字典序升序排列；无选区则排序整篇。",
+  name: () => t("ext.sortLines"),
+  description: () => t("ext.sortLinesDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.sortLines",
-      title: "扩展：排序选中行",
+      title: () => t("ext.sortLinesCmd"),
       run: guard(sortLinesExt, () => {
         const editor = getActiveEditor();
         if (!editor) {
-          ctx.status("没有聚焦的编辑器");
+          ctx.status(t("ext.statusNoEditor"));
           return;
         }
         const range = selectionLineRange(editor);
@@ -177,7 +189,7 @@ const sortLinesExt: Extension = {
         ]);
         editor.setSelection(range);
         editor.focus();
-        ctx.status("已排序行");
+        ctx.status(t("ext.statusSorted"));
       }),
     });
   },
@@ -185,16 +197,16 @@ const sortLinesExt: Extension = {
 
 const base64EncodeExt: Extension = {
   id: "lumen.base64Encode",
-  name: "Base64 编码",
-  description: "把选区文本做 UTF-8 安全 Base64 编码；无选区则编码整篇。",
+  name: () => t("ext.base64Encode"),
+  description: () => t("ext.base64EncodeDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.base64Encode",
-      title: "扩展：Base64 编码",
+      title: () => t("ext.base64EncodeCmd"),
       run: guard(base64EncodeExt, () => {
         const editor = getActiveEditor();
         if (!editor) {
-          ctx.status("没有聚焦的编辑器");
+          ctx.status(t("ext.statusNoEditor"));
           return;
         }
         const { range, text } = selectionOrFull(editor);
@@ -205,9 +217,11 @@ const base64EncodeExt: Extension = {
           ]);
           editor.setSelection(range);
           editor.focus();
-          ctx.status("已 Base64 编码");
+          ctx.status(t("ext.statusEncoded"));
         } catch (e) {
-          ctx.status("编码失败：" + (e instanceof Error ? e.message : String(e)));
+          ctx.status(
+            t("ext.statusEncodeFailed", { detail: e instanceof Error ? e.message : String(e) }),
+          );
         }
       }),
     });
@@ -216,16 +230,16 @@ const base64EncodeExt: Extension = {
 
 const base64DecodeExt: Extension = {
   id: "lumen.base64Decode",
-  name: "Base64 解码",
-  description: "把选区 Base64 文本解码为 UTF-8 原文；无选区则解码整篇。",
+  name: () => t("ext.base64Decode"),
+  description: () => t("ext.base64DecodeDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.base64Decode",
-      title: "扩展：Base64 解码",
+      title: () => t("ext.base64DecodeCmd"),
       run: guard(base64DecodeExt, () => {
         const editor = getActiveEditor();
         if (!editor) {
-          ctx.status("没有聚焦的编辑器");
+          ctx.status(t("ext.statusNoEditor"));
           return;
         }
         const { range, text } = selectionOrFull(editor);
@@ -236,9 +250,11 @@ const base64DecodeExt: Extension = {
           ]);
           editor.setSelection(range);
           editor.focus();
-          ctx.status("已 Base64 解码");
+          ctx.status(t("ext.statusDecoded"));
         } catch (e) {
-          ctx.status("解码失败（不是合法 Base64）：" + (e instanceof Error ? e.message : String(e)));
+          ctx.status(
+            t("ext.statusDecodeFailed", { detail: e instanceof Error ? e.message : String(e) }),
+          );
         }
       }),
     });
@@ -247,23 +263,24 @@ const base64DecodeExt: Extension = {
 
 const duplicateLineExt: Extension = {
   id: "lumen.duplicateLine",
-  name: "复制行 / 选区",
-  description: "把当前行或选区复制一份到下方。",
+  name: () => t("ext.duplicateLine"),
+  description: () => t("ext.duplicateLineDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.duplicateLine",
-      title: "扩展：复制行 / 选区",
+      title: () => t("ext.duplicateLineCmd"),
       run: guard(duplicateLineExt, () => {
         const editor = getActiveEditor();
         if (!editor) {
-          ctx.status("没有聚焦的编辑器");
+          ctx.status(t("ext.statusNoEditor"));
           return;
         }
         const model = editor.getModel();
         if (!model) return;
         const sel = editor.getSelection();
         if (!sel) return;
-        let range: monaco.IRange;
+        const monaco = getMonaco();
+        let range: Monaco.IRange;
         let text: string;
         if (sel.isEmpty()) {
           range = new monaco.Range(
@@ -280,7 +297,7 @@ const duplicateLineExt: Extension = {
         const dup = duplicateText(text);
         editor.executeEdits("ext-duplicate", [{ range, text: dup, forceMoveMarkers: true }]);
         editor.focus();
-        ctx.status("已复制行 / 选区");
+        ctx.status(t("ext.statusDuplicated"));
       }),
     });
   },
@@ -288,16 +305,16 @@ const duplicateLineExt: Extension = {
 
 const trimWhitespaceExt: Extension = {
   id: "lumen.trimTrailingWhitespace",
-  name: "去除行尾空白",
-  description: "删除整篇文档每行末尾的空格与 tab。",
+  name: () => t("ext.trimTrailing"),
+  description: () => t("ext.trimTrailingDesc"),
   activate(ctx) {
     ctx.registerCommand({
       id: "extension.trimTrailingWhitespace",
-      title: "扩展：去除行尾空白",
+      title: () => t("ext.trimTrailingCmd"),
       run: guard(trimWhitespaceExt, () => {
         const editor = getActiveEditor();
         if (!editor) {
-          ctx.status("没有聚焦的编辑器");
+          ctx.status(t("ext.statusNoEditor"));
           return;
         }
         const model = editor.getModel();
@@ -309,7 +326,7 @@ const trimWhitespaceExt: Extension = {
           editor.executeEdits("ext-trim-ws", [{ range, text: trimmed, forceMoveMarkers: true }]);
         }
         editor.focus();
-        ctx.status("已去除行尾空白");
+        ctx.status(t("ext.statusTrimmed"));
       }),
     });
   },
