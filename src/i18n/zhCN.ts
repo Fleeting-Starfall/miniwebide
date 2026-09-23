@@ -404,14 +404,16 @@ export const zhCN: MessageSchema = {
     baseUrl: "Base URL",
     keyPlaceholder: "sk-…",
     model: "模型",
-    note: "密钥仅存于本机浏览器，经本地后端代理转发给 AI 服务商。",
+    note: "密钥仅存于本机浏览器，经本地后端代理转发给 AI 服务商。如需文件操作能力，请选择支持 function calling 的模型。",
     keyWarn: "先在上方填入 API Key 再开始对话。",
     you: "你",
     placeholder: "问点什么…（Enter 发送，Shift+Enter 换行）",
     send: "发送",
+    clear: "清空",
     error: "错误",
     toolOk: "成功",
     toolFailed: "失败",
+    degraded: "当前模型不支持工具调用，已降级为纯文本对话，文件操作不可用。",
   },
 
   keybindings: {

@@ -239,9 +239,10 @@ func aiReadFile(args map[string]any) (string, error) {
 		max = int(v)
 	}
 	truncated := ""
-	if len(content) > max {
-		content = content[:max]
-		truncated = fmt.Sprintf("\n... [truncated; full file is %d chars, increase max_chars or read a narrower range]", len(content))
+	if r := []rune(content); len(r) > max {
+		// Slice by runes, not bytes, so multi-byte UTF-8 text is never cut mid-character.
+		content = string(r[:max])
+		truncated = fmt.Sprintf("\n... [truncated; full file is %d chars, increase max_chars or read a narrower range]", len(r))
 	}
 	return fmt.Sprintf("path: %s\n%s%s", rel, content, truncated), nil
 }

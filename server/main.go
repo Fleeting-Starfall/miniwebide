@@ -1073,18 +1073,29 @@ func toolsUnsupportedDetected(status int, body []byte) bool {
 		strings.Contains(low, "functions") || strings.Contains(low, "not support")
 }
 
-// streamSSERelay copies an upstream SSE body straight to the client with flushing.
-func streamSSERelay(w http.ResponseWriter, r *http.Request, resp *http.Response) {
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		io.Copy(w, resp.Body)
-		return
-	}
+// writeSSEHeaders sets the shared SSE response headers and commits status 200.
+func writeSSEHeaders(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.WriteHeader(http.StatusOK)
+}
+
+// streamSSERelay copies an upstream SSE body straight to the client with flushing.
+// prefix (optional) is written before the upstream body, e.g. a `event: degraded`
+// notice emitted when the provider lacks tool support.
+func streamSSERelay(w http.ResponseWriter, r *http.Request, resp *http.Response, prefix string) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		io.Copy(w, resp.Body)
+		return
+	}
+	writeSSEHeaders(w)
+	if prefix != "" {
+		fmt.Fprint(w, prefix)
+		flusher.Flush()
+	}
 	buf := make([]byte, 4096)
 	for {
 		n, rerr := resp.Body.Read(buf)
@@ -1160,7 +1171,8 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			if toolsUnsupportedDetected(resp.StatusCode, b) {
-				// Provider without tool-calling support: degrade to plain streaming chat.
+				// Provider without tool-calling support: degrade to plain streaming
+				// chat and tell the frontend so it can surface a hint.
 				plain, perr := client.do(map[string]any{"model": model, "messages": messages, "stream": true})
 				if perr != nil {
 					http.Error(w, "调用 AI 服务失败: "+perr.Error(), http.StatusBadGateway)
@@ -1174,7 +1186,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 					writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(bb))})
 					return
 				}
-				streamSSERelay(w, r, plain)
+				streamSSERelay(w, r, plain, "event: degraded\ndata: {\"ok\":true}\n\n")
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -1200,6 +1212,11 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		tcList, _ := assistant["tool_calls"].([]any)
+		if len(tcList) == 0 {
+			// Model signalled tool_calls but sent none: stop the loop instead of
+			// spinning through the remaining rounds.
+			break
+		}
 		for _, tcAny := range tcList {
 			tc, _ := tcAny.(map[string]any)
 			id, _ := tc["id"].(string)

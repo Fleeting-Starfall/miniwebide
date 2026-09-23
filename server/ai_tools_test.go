@@ -61,6 +61,19 @@ func TestAIReadFile(t *testing.T) {
 		t.Fatalf("truncation failed: %q", res[:min(len(res), 60)])
 	}
 
+	// Truncation must not split a multi-byte UTF-8 character (rune-safe slicing)
+	writeTestFile(t, "utf.txt", strings.Repeat("中文", 20))
+	res, err = runAITool("read_file", []byte(`{"path":"utf.txt","max_chars":5}`))
+	if err != nil {
+		t.Fatalf("read_file utf8: %v", err)
+	}
+	if strings.Contains(res, "�") {
+		t.Fatalf("UTF-8 rune was cut in half: %q", res[:min(len(res), 40)])
+	}
+	if !strings.Contains(res, "truncated") {
+		t.Fatalf("utf8 truncation notice missing: %q", res[:min(len(res), 60)])
+	}
+
 	// Missing file
 	if _, err := runAITool("read_file", []byte(`{"path":"missing.txt"}`)); err == nil {
 		t.Fatal("expected error for missing file")

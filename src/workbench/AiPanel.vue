@@ -15,7 +15,10 @@
           <input v-model="ai.base" type="text" @change="saveAISettings()" />
         </label>
       </div>
-      <p class="note">{{ t("ai.note") }}</p>
+      <div class="row2">
+        <p class="note">{{ t("ai.note") }}</p>
+        <button class="clear" type="button" :disabled="busy || !messages.length" @click="clearChat()">{{ t("ai.clear") }}</button>
+      </div>
     </div>
 
     <div ref="scroll" class="msgs app-scroll">
@@ -23,12 +26,15 @@
       <div v-for="(m, i) in messages" :key="i" class="bubble" :class="m.role">
         <div class="who">{{ m.role === "user" ? t("ai.you") : "AI" }}</div>
         <div class="body">
+          <div v-if="m.degraded" class="degraded">{{ t("ai.degraded") }}</div>
           <div v-if="m.tools?.length" class="tools">
             <div v-for="(tl, j) in m.tools" :key="j" class="tool" :class="{ err: !tl.ok }">
               <span class="mark">{{ tl.ok ? "✓" : "✕" }}</span>
               <span class="tname">{{ tl.name }}</span>
               <span v-if="toolArg(tl)" class="targ">{{ toolArg(tl) }}</span>
               <span class="tst">{{ tl.ok ? t("ai.toolOk") : t("ai.toolFailed") }}</span>
+              <span v-if="tl.note && !tl.ok" class="tnote err">{{ tl.note }}</span>
+              <span v-else-if="tl.note" class="tnote">{{ tl.note }}</span>
             </div>
           </div>
           <span>{{ m.content }}</span><span v-if="m.thinking" class="cursor">▍</span>
@@ -54,12 +60,17 @@ import { ai, saveAISettings } from "@/stores/ai";
 import { streamChat, type AIToolEvent, type ChatMessage } from "@/services/aiService";
 import { t } from "@/i18n";
 
-type UIMessage = ChatMessage & { thinking?: boolean; tools?: AIToolEvent[] };
+type UIMessage = ChatMessage & { thinking?: boolean; degraded?: boolean; tools?: AIToolEvent[] };
 
 const messages = ref<UIMessage[]>([]);
 const draft = ref("");
 const busy = ref(false);
 const scroll = ref<HTMLElement | null>(null);
+
+function clearChat() {
+  if (busy.value) return;
+  messages.value = [];
+}
 
 async function send() {
   const text = draft.value.trim();
@@ -82,6 +93,10 @@ async function send() {
       (tool) => {
         assistant.tools = assistant.tools ?? [];
         assistant.tools.push(tool);
+        scrollDown();
+      },
+      () => {
+        assistant.degraded = true;
         scrollDown();
       },
     );
@@ -155,6 +170,26 @@ watch(
   color: var(--text-faint);
   line-height: 1.4;
 }
+.row2 .note {
+  flex: 1;
+}
+.clear {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 11px;
+  cursor: pointer;
+}
+.clear:hover:not(:disabled) {
+  color: var(--text);
+}
+.clear:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .msgs {
   flex: 1;
   overflow: auto;
@@ -202,6 +237,15 @@ watch(
   font-family: var(--font-mono);
   font-size: 11px;
 }
+.degraded {
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  border: 1px dashed var(--warn, #d9a520);
+  border-radius: var(--radius-sm);
+  color: var(--warn, #d9a520);
+  font-size: 11px;
+  line-height: 1.4;
+}
 .tool {
   display: flex;
   align-items: center;
@@ -225,6 +269,15 @@ watch(
 .tool .tst {
   margin-left: auto;
   flex: none;
+}
+.tool .tnote {
+  flex-basis: 100%;
+  color: var(--text-faint);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.tool .tnote.err {
+  color: #d9534f;
 }
 .cursor {
   animation: blink 1s steps(2) infinite;

@@ -22,11 +22,15 @@ export type AIToolEvent = {
 // the onDelta callback. The backend relays over SSE; this parses data: lines.
 // When the backend runs agent tools (read/write/edit/search/list) it emits
 // `event: tool` traces first, delivered through the optional onTool callback.
+// When the provider lacks tool support the backend degrades to plain chat and
+// emits `event: degraded` first, delivered through the optional onDegraded
+// callback so the UI can surface a hint.
 export async function streamChat(
   messages: ChatMessage[],
   opts: { key: string; model?: string; base?: string },
   onDelta: (text: string) => void,
   onTool?: (tool: AIToolEvent) => void,
+  onDegraded?: () => void,
 ): Promise<void> {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
@@ -68,6 +72,11 @@ export async function streamChat(
         if (currentEvent === "tool") {
           currentEvent = "";
           onTool?.(json as AIToolEvent);
+          continue;
+        }
+        if (currentEvent === "degraded") {
+          currentEvent = "";
+          onDegraded?.();
           continue;
         }
         const delta: string = json.choices?.[0]?.delta?.content ?? "";

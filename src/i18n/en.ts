@@ -408,14 +408,16 @@ export const en = {
     baseUrl: "Base URL",
     keyPlaceholder: "sk-…",
     model: "Model",
-    note: "The API key is stored only in this browser and forwarded to the AI provider through the local backend proxy.",
+    note: "The API key stays in this browser and is forwarded to the provider through the local backend proxy. Use a model that supports function calling for file operations.",
     keyWarn: "Enter an API Key above before starting a chat.",
     you: "You",
     placeholder: "Ask something… (Enter to send, Shift+Enter for a new line)",
     send: "Send",
+    clear: "Clear",
     error: "error",
     toolOk: "ok",
     toolFailed: "failed",
+    degraded: "This model does not support tool calling; degraded to plain chat. File operations are unavailable.",
   },
 
   keybindings: {
