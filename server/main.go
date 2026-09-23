@@ -254,6 +254,13 @@ func handleSetRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	root = abs
 	rootName = info.Name()
+	// Resolve symlinks to a canonical path, like setRoot does, so DAP path mapping stays
+	// consistent when the workspace is chosen from the web UI (macOS /tmp -> /private/tmp).
+	if real, rerr := filepath.EvalSymlinks(abs); rerr == nil {
+		rootReal = real
+	} else {
+		rootReal = abs
+	}
 	// Persisted to ~/.lumen/root.json so it survives page reloads
 	_ = os.MkdirAll(filepath.Dir(configPath()), 0o755)
 	if b, err := json.Marshal(map[string]string{"root": root}); err == nil {
