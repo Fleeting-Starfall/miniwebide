@@ -410,6 +410,8 @@ export const zhCN: MessageSchema = {
     placeholder: "问点什么…（Enter 发送，Shift+Enter 换行）",
     send: "发送",
     error: "错误",
+    toolOk: "成功",
+    toolFailed: "失败",
   },
 
   keybindings: {

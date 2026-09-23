@@ -22,7 +22,17 @@
       <p v-if="!ai.key" class="warn">{{ t("ai.keyWarn") }}</p>
       <div v-for="(m, i) in messages" :key="i" class="bubble" :class="m.role">
         <div class="who">{{ m.role === "user" ? t("ai.you") : "AI" }}</div>
-        <div class="body">{{ m.content }}<span v-if="m.thinking" class="cursor">▍</span></div>
+        <div class="body">
+          <div v-if="m.tools?.length" class="tools">
+            <div v-for="(tl, j) in m.tools" :key="j" class="tool" :class="{ err: !tl.ok }">
+              <span class="mark">{{ tl.ok ? "✓" : "✕" }}</span>
+              <span class="tname">{{ tl.name }}</span>
+              <span v-if="toolArg(tl)" class="targ">{{ toolArg(tl) }}</span>
+              <span class="tst">{{ tl.ok ? t("ai.toolOk") : t("ai.toolFailed") }}</span>
+            </div>
+          </div>
+          <span>{{ m.content }}</span><span v-if="m.thinking" class="cursor">▍</span>
+        </div>
       </div>
     </div>
 
@@ -41,10 +51,10 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 import { ai, saveAISettings } from "@/stores/ai";
-import { streamChat, type ChatMessage } from "@/services/aiService";
+import { streamChat, type AIToolEvent, type ChatMessage } from "@/services/aiService";
 import { t } from "@/i18n";
 
-type UIMessage = ChatMessage & { thinking?: boolean };
+type UIMessage = ChatMessage & { thinking?: boolean; tools?: AIToolEvent[] };
 
 const messages = ref<UIMessage[]>([]);
 const draft = ref("");
@@ -69,6 +79,11 @@ async function send() {
         assistant.content += delta;
         scrollDown();
       },
+      (tool) => {
+        assistant.tools = assistant.tools ?? [];
+        assistant.tools.push(tool);
+        scrollDown();
+      },
     );
   } catch (e) {
     assistant.content += "\n\n[" + t("ai.error") + "] " + (e instanceof Error ? e.message : String(e));
@@ -76,6 +91,11 @@ async function send() {
     assistant.thinking = false;
     busy.value = false;
   }
+}
+
+function toolArg(tl: AIToolEvent): string {
+  const p = tl.args.path ?? tl.args.query;
+  return typeof p === "string" ? p : "";
 }
 
 function scrollDown() {
@@ -171,6 +191,40 @@ watch(
   font-size: 10px;
   opacity: 0.6;
   margin-bottom: 3px;
+}
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-faint);
+}
+.tool.err {
+  color: #d9534f;
+}
+.tool .mark {
+  flex: none;
+}
+.tool .tname {
+  color: var(--text);
+}
+.tool .targ {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool .tst {
+  margin-left: auto;
+  flex: none;
 }
 .cursor {
   animation: blink 1s steps(2) infinite;

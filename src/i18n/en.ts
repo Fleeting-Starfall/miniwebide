@@ -414,6 +414,8 @@ export const en = {
     placeholder: "Ask something… (Enter to send, Shift+Enter for a new line)",
     send: "Send",
     error: "error",
+    toolOk: "ok",
+    toolFailed: "failed",
   },
 
   keybindings: {

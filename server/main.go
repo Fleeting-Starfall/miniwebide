@@ -747,8 +747,8 @@ func handleGitBranch(w http.ResponseWriter, _ *http.Request) {
 // handleGitBranchCreate creates and switches to a branch (or switches directly when checkout is true or the branch exists).
 func handleGitBranchCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name    string `json:"name"`
-		Checkout bool  `json:"checkout"`
+		Name     string `json:"name"`
+		Checkout bool   `json:"checkout"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
 		http.Error(w, "缺少分支名", http.StatusBadRequest)
@@ -1006,17 +1006,104 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// ---------- AI sidebar: streams chat to an OpenAI-compatible Chat Completions endpoint ----------
+// ---------- AI sidebar: agentic chat with server-side tool execution ----------
+//
+// The sidebar chat now supports function/tool calling: the model may request
+// file operations (read/write/edit/search/list), the server executes them
+// inside the workspace root and feeds the results back until the model answers
+// without tool calls. The final answer streams over SSE as before; tool traces
+// are emitted first as `event: tool` lines so the frontend can render the
+// agent's visible working trail.
+
+// aiChatClient wraps the OpenAI-compatible endpoint config for one request.
+type aiChatClient struct {
+	key   string
+	model string
+	base  string
+}
+
+func (c *aiChatClient) do(payload map[string]any) (*http.Response, error) {
+	pj, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(c.base, "/")+"/chat/completions", bytes.NewReader(pj))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 120 * time.Second}
+	return client.Do(req)
+}
+
+// aiSystemPrompt tells the model it can operate on files and how paths work.
+func aiSystemPrompt() string {
+	return fmt.Sprintf(`You are Lumen, an AI coding assistant embedded in a browser IDE. You can operate on the workspace to help the user with real file tasks.
+Workspace root: %s
+All tool paths are relative to the workspace root; use forward slashes and no leading slash (e.g. "src/main.ts"). Paths outside the workspace are rejected by the server.
+Tools: read_file (read a file), write_file (create/overwrite a file), edit_file (replace exact text; old_text must appear exactly once), search_content (full-text search), list_dir (list a directory).
+Prefer edit_file over write_file when only a small part of a file changes. Read files before editing so old_text matches exactly. When the user asks for a file task, inspect the relevant files first, then make the changes and summarize what you did.`, root)
+}
+
+// extractAssistantMessage pulls the assistant message out of a non-streaming
+// response; returns hasTools=true when it carries tool_calls to execute.
+func extractAssistantMessage(resp map[string]any) (map[string]any, bool) {
+	choices, _ := resp["choices"].([]any)
+	if len(choices) == 0 {
+		return nil, false
+	}
+	msg, ok := choices[0].(map[string]any)["message"].(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	tcs, _ := msg["tool_calls"].([]any)
+	return msg, len(tcs) > 0
+}
+
+// toolsUnsupportedDetected guesses whether a non-200 response means the provider
+// does not support tool/function calling (so we can degrade to plain chat).
+func toolsUnsupportedDetected(status int, body []byte) bool {
+	if status != http.StatusBadRequest && status != http.StatusNotFound &&
+		status != http.StatusUnprocessableEntity && status != http.StatusNotImplemented {
+		return false
+	}
+	low := strings.ToLower(string(body))
+	return strings.Contains(low, "tool") || strings.Contains(low, "function calling") ||
+		strings.Contains(low, "functions") || strings.Contains(low, "not support")
+}
+
+// streamSSERelay copies an upstream SSE body straight to the client with flushing.
+func streamSSERelay(w http.ResponseWriter, r *http.Request, resp *http.Response) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		io.Copy(w, resp.Body)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.WriteHeader(http.StatusOK)
+	buf := make([]byte, 4096)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			_, _ = w.Write(buf[:n])
+			flusher.Flush()
+		}
+		if rerr != nil {
+			break
+		}
+	}
+}
 
 func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Messages []struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		} `json:"messages"`
-		Key   string `json:"key"`
-		Model string `json:"model"`
-		Base  string `json:"base"`
+		Messages []map[string]any `json:"messages"`
+		Key      string           `json:"key"`
+		Model    string           `json:"model"`
+		Base     string           `json:"base"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) == 0 {
 		http.Error(w, "缺少 messages", http.StatusBadRequest)
@@ -1034,44 +1121,128 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	if base == "" {
 		base = "https://api.deepseek.com"
 	}
+	client := &aiChatClient{key: body.Key, model: model, base: base}
 
-	payload := map[string]any{
-		"model":    model,
-		"messages": body.Messages,
-		"stream":   true,
+	// Inject agent instructions into the conversation (preserving an existing system message).
+	messages := append([]map[string]any(nil), body.Messages...)
+	injected := false
+	for _, m := range messages {
+		if m["role"] == "system" {
+			m["content"] = aiSystemPrompt() + "\n\n" + fmt.Sprint(m["content"])
+			injected = true
+			break
+		}
 	}
-	pj, err := json.Marshal(payload)
-	if err != nil {
-		http.Error(w, "请求构造失败", http.StatusInternalServerError)
-		return
+	if !injected {
+		messages = append([]map[string]any{{"role": "system", "content": aiSystemPrompt()}}, messages...)
 	}
-	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(base, "/")+"/chat/completions", bytes.NewReader(pj))
-	if err != nil {
-		http.Error(w, "请求构造失败", http.StatusInternalServerError)
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+body.Key)
-	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Do(req)
+	tools := aiToolJSONSchema()
+	var traces []aiToolEvent
+
+	// Phase 1: non-streaming tool loop. Run tools server-side until the model
+	// answers without tool_calls (or the round cap is reached).
+	rounds := 0
+	for rounds < aiMaxToolRounds {
+		rounds++
+		resp, err := client.do(map[string]any{
+			"model":       model,
+			"messages":    messages,
+			"tools":       tools,
+			"tool_choice": "auto",
+			"stream":      false,
+		})
+		if err != nil {
+			http.Error(w, "调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		if resp.StatusCode != http.StatusOK {
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if toolsUnsupportedDetected(resp.StatusCode, b) {
+				// Provider without tool-calling support: degrade to plain streaming chat.
+				plain, perr := client.do(map[string]any{"model": model, "messages": messages, "stream": true})
+				if perr != nil {
+					http.Error(w, "调用 AI 服务失败: "+perr.Error(), http.StatusBadGateway)
+					return
+				}
+				defer plain.Body.Close()
+				if plain.StatusCode != http.StatusOK {
+					bb, _ := io.ReadAll(plain.Body)
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(plain.StatusCode)
+					writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(bb))})
+					return
+				}
+				streamSSERelay(w, r, plain)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(resp.StatusCode)
+			writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(b))})
+			return
+		}
+		var parsed map[string]any
+		if derr := json.NewDecoder(resp.Body).Decode(&parsed); derr != nil {
+			resp.Body.Close()
+			http.Error(w, "AI 服务返回异常", http.StatusBadGateway)
+			return
+		}
+		resp.Body.Close()
+
+		assistant, hasTools := extractAssistantMessage(parsed)
+		if assistant == nil {
+			http.Error(w, "AI 服务返回异常", http.StatusBadGateway)
+			return
+		}
+		messages = append(messages, assistant)
+		if !hasTools {
+			break
+		}
+		tcList, _ := assistant["tool_calls"].([]any)
+		for _, tcAny := range tcList {
+			tc, _ := tcAny.(map[string]any)
+			id, _ := tc["id"].(string)
+			fn, _ := tc["function"].(map[string]any)
+			name, _ := fn["name"].(string)
+			rawArgs, _ := fn["arguments"].(string)
+			note, terr := runAITool(name, []byte(rawArgs))
+			var argMap map[string]any
+			_ = json.Unmarshal([]byte(rawArgs), &argMap)
+			traces = append(traces, aiToolEvent{ID: id, Name: name, Args: argMap, OK: terr == nil, Note: note})
+			messages = append(messages, map[string]any{"role": "tool", "tool_call_id": id, "content": note})
+		}
+	}
+
+	// If the round cap cut us off right after a tool_calls turn (unanswered calls),
+	// drop that assistant message so the streaming request stays valid.
+	if n := len(messages); n > 0 {
+		if tcs, ok := messages[n-1]["tool_calls"]; ok {
+			if list, _ := tcs.([]any); len(list) > 0 {
+				messages = messages[:n-1]
+			}
+		}
+	}
+
+	// Phase 2: stream the final answer (without tools, so the model cannot start
+	// another tool round mid-stream), emitting tool traces first.
+	streamResp, err := client.do(map[string]any{"model": model, "messages": messages, "stream": true})
 	if err != nil {
 		http.Error(w, "调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
+	defer streamResp.Body.Close()
+	if streamResp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(streamResp.Body)
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(resp.StatusCode)
+		w.WriteHeader(streamResp.StatusCode)
 		writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(b))})
 		return
 	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		io.Copy(w, resp.Body)
+		io.Copy(w, streamResp.Body)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -1079,9 +1250,14 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.WriteHeader(http.StatusOK)
+	for _, tr := range traces {
+		te, _ := json.Marshal(tr)
+		fmt.Fprintf(w, "event: tool\ndata: %s\n\n", te)
+	}
+	flusher.Flush()
 	buf := make([]byte, 4096)
 	for {
-		n, rerr := resp.Body.Read(buf)
+		n, rerr := streamResp.Body.Read(buf)
 		if n > 0 {
 			_, _ = w.Write(buf[:n])
 			flusher.Flush()

@@ -7,13 +7,26 @@ export type ChatMessage = {
   content: string;
 };
 
+// A tool trace emitted by the backend (`event: tool`) so the UI can show the
+// AI's real file operations as they happen.
+export type AIToolEvent = {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  note?: string;
+};
+
 // Streams the conversation to the backend /api/ai/chat (which proxies to an
 // OpenAI-compatible Chat Completions endpoint), delivering each token through
 // the onDelta callback. The backend relays over SSE; this parses data: lines.
+// When the backend runs agent tools (read/write/edit/search/list) it emits
+// `event: tool` traces first, delivered through the optional onTool callback.
 export async function streamChat(
   messages: ChatMessage[],
   opts: { key: string; model?: string; base?: string },
   onDelta: (text: string) => void,
+  onTool?: (tool: AIToolEvent) => void,
 ): Promise<void> {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
@@ -34,6 +47,7 @@ export async function streamChat(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let currentEvent = "";
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -41,12 +55,21 @@ export async function streamChat(
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      const t = line.trim();
-      if (!t.startsWith("data:")) continue;
-      const data = t.slice(5).trim();
+      const l = line.trim();
+      if (l.startsWith("event:")) {
+        currentEvent = l.slice(6).trim();
+        continue;
+      }
+      if (!l.startsWith("data:")) continue;
+      const data = l.slice(5).trim();
       if (!data || data === "[DONE]") continue;
       try {
         const json = JSON.parse(data);
+        if (currentEvent === "tool") {
+          currentEvent = "";
+          onTool?.(json as AIToolEvent);
+          continue;
+        }
         const delta: string = json.choices?.[0]?.delta?.content ?? "";
         if (delta) onDelta(delta);
       } catch {
