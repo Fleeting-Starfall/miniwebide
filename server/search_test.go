@@ -245,6 +245,41 @@ func TestContentReplaceReal(t *testing.T) {
 	}
 }
 
+func TestContentReplaceCaseInsensitive(t *testing.T) {
+	dir := withRoot(t)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("Hello HELLO hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Default (case-insensitive): the literal term must match all casings, keeping the
+	// search and replace consistent with the search panel's default case-insensitive mode.
+	rec := doReq(t, http.MethodPost, "/api/search/replace",
+		`{"term":"hello","replacement":"X","dryRun":false}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("状态码 = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "a.txt"))
+	if string(b) != "X X X" {
+		t.Fatalf("大小写不敏感替换结果 = %q, want %q", string(b), "X X X")
+	}
+}
+
+func TestContentReplaceCaseSensitive(t *testing.T) {
+	dir := withRoot(t)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("Hello HELLO hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// case=true must only replace the exact lowercase term.
+	rec := doReq(t, http.MethodPost, "/api/search/replace",
+		`{"term":"hello","replacement":"X","case":true,"dryRun":false}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("状态码 = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "a.txt"))
+	if string(b) != "Hello HELLO X" {
+		t.Fatalf("大小写敏感替换结果 = %q, want %q", string(b), "Hello HELLO X")
+	}
+}
+
 func TestContentReplaceRegex(t *testing.T) {
 	dir := withRoot(t)
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("cat car cut"), 0o644); err != nil {

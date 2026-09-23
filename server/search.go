@@ -270,9 +270,32 @@ func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 			locs := re.FindAllStringIndex(content, -1)
 			c = len(locs)
 			newContent = re.ReplaceAllString(content, body.Replacement)
-		} else {
+		} else if body.Case {
+			// Case-sensitive literal replacement
 			c = strings.Count(content, term)
 			newContent = strings.ReplaceAll(content, term, body.Replacement)
+		} else {
+			// Case-insensitive literal replacement: match on lowercased copies but keep the
+			// original casing of unchanged parts. strings.Count/ReplaceAll are case-sensitive,
+			// so they cannot be reused here (the UI defaults to case-insensitive search).
+			lower := strings.ToLower(content)
+			lowerTerm := strings.ToLower(term)
+			var sb strings.Builder
+			sb.Grow(len(content) + 64)
+			from := 0
+			for {
+				idx := strings.Index(lower[from:], lowerTerm)
+				if idx < 0 {
+					break
+				}
+				abs := from + idx
+				sb.WriteString(content[from:abs])
+				sb.WriteString(body.Replacement)
+				c++
+				from = abs + len(term)
+			}
+			sb.WriteString(content[from:])
+			newContent = sb.String()
 		}
 		if c == 0 {
 			return nil
