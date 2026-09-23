@@ -28,7 +28,7 @@ Lumen 两条路都支持，按环境自动选择：
 - LSP：gopls / pyright / typescript-language-server 等桥接，诊断聚合到问题面板
 - 调试：dlv + DAP 桥接，断点 / 单步 / 调用栈 / 变量 / 监视 / REPL
 - Markdown / HTML 实时预览
-- AI 侧栏：OpenAI 兼容接口的流式对话（Key 存本机浏览器）
+- AI 侧栏：OpenAI 兼容接口的流式对话 + 服务端工具循环（read / write / edit / search / list 五个文件操作工具），工具轨迹在面板可见，端点不支持 `tools` 时自动降级为纯聊天（Key 存本机浏览器）
 
 ## 未来方向
 
@@ -37,5 +37,5 @@ Lumen 两条路都支持，按环境自动选择：
 - **扩展 API 稳定化**：把 `src/contrib/` 的命令注册、树视图接口收敛为窄扩展协议。
 - **多工作区 / 最近工作区**：会话内切换目录、记忆最近列表。
 - **isomorphic-git 支持**：无系统 Git 时提供纯 JS Git 能力。
-- **测试补全**：为前端核心服务（stores / services）补充单测（当前 `scripts/` 已有零依赖纯函数测试，`server/` 已有 `main / search / lsp / dap` 四个测试文件，CI 中自动运行）。
+- **测试补全**：为前端核心服务（stores / services）补充单测（当前 `scripts/` 已有零依赖纯函数测试，`server/` 已有 `main / search / lsp / dap / ai_tools / security` 六个测试文件，CI 中自动运行）。
 - **编辑器体验**：settings.json、片段、多光标、对比视图。

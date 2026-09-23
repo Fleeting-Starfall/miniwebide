@@ -13,7 +13,7 @@ A workspace-style IDE that runs in the browser. Open a local directory and edit,
 - **Integrated terminal**: persistent shell (state survives across commands: `cd` / pipes / environment variables), SSE real-time output
 - **LSP**: startup, request forwarding and diagnostics aggregation for common language servers (gopls, pyright, typescript-language-server, etc.)
 - **Debugging**: Go debugging via DAP + delve (dlv), with breakpoints, stepping, call stack, variables, watch and REPL
-- **AI sidebar**: configure API Key / model / Base URL in a panel, streaming conversation; the key is stored only in the local browser
+- **AI sidebar**: configure API Key / model / Base URL in a panel, streaming conversation; the key is stored only in the local browser. The backend proxy adds OpenAI-style tool calling so the model can read, write, edit and search files inside the workspace through a server-side tool loop, with each tool call shown as a visible trace in the panel.
 - **i18n**: English and Simplified Chinese UI with instant switching (persisted in localStorage; follows the browser language by default)
 - **Workbench**: command palette, quick open (⌘P), keybinding reference, activity bar / sidebar / status bar, extension commands
 
@@ -90,6 +90,7 @@ miniwebide/
 │   └── types/               # Global type declarations
 ├── server/                  # Local Go backend lumen-server (standard-library implementation)
 │   ├── main.go              # HTTP routing, file / Git / terminal / AI / static hosting
+│   ├── ai_tools.go          # AI agent tool loop: read / write / edit / search / list (+ tests)
 │   ├── search.go            # File-name / content search and batch replace
 │   ├── lsp.go               # LSP client bridge
 │   ├── dap.go               # DAP client bridge (dlv)
@@ -103,4 +104,4 @@ miniwebide/
 - **The browser says "Please start the local backend"**: make sure `lumen-server` is running on `:5678`; if you use Chrome/Edge you can fall back to FSA mode and authorize the directory directly.
 - **Debug button reports "delve not found"**: run `go install github.com/go-delve/delve/cmd/dlv@latest` and make sure `~/go/bin` is on your `PATH`.
 - **A file is too large to open**: the single-file read limit is 5 MB (consistent across frontend and backend).
-- **AI sidebar**: you need to fill in your own API Key; the key is kept only in the browser's localStorage and requests are proxied through the local backend.
+- **AI sidebar**: you need to fill in your own API Key; the key is kept only in the browser's localStorage and requests are proxied through the local backend. For the agentic file operations (read / write / edit / search tools) to work, the model endpoint must support OpenAI-style `tools` in `/chat/completions`; endpoints without tool support automatically fall back to plain streaming chat (a hint appears in the panel).

@@ -238,3 +238,29 @@ SSE 流：DAP 事件（`output` / `stopped` / `continued` / `thread` / `terminat
 ```
 
 - Key 仅存浏览器 localStorage，后端只做本地转发，不落盘。
+
+#### 工具调用（agentic 文件操作）
+
+后端会先注入 agent system prompt，并进入**非流式工具循环**（最多 6 轮）：携带
+OpenAI 风格 `tools` 参数请求 `/chat/completions`，若响应含 `tool_calls` 则由后端
+逐个执行真实文件操作（`server/ai_tools.go`），结果作为 `role: "tool"` 消息回填，
+继续下一轮；模型不再发起工具调用后进入 **Phase 2**，将工具轨迹与最终回答以 SSE 流式返回。
+
+可用工具：
+
+| 工具 | 说明 | 安全约束 |
+| --- | --- | --- |
+| `read_file(path, max_chars?)` | 读文本文件，默认预览 32KB | 拒绝目录/二进制/超 5MB；路径防穿越 + 符号链接校验 |
+| `write_file(path, content)` | 创建/覆盖文件（原子写） | 拒绝隐藏路径组件（`.git`/`.env`/`.lumen` 等）；内容超 5MB 拒绝 |
+| `edit_file(path, old_text, new_text)` | 精确替换唯一匹配片段 | `old_text` 必须唯一匹配，否则不写入 |
+| `search_content(query, path?)` | 工作区内全文搜索，最多 10 文件 × 10 行 | 自动忽略 `node_modules` 等目录 |
+| `list_dir(path?)` | 列目录（默认根），最多 200 条目 | 越界拒绝 |
+
+SSE 事件格式（前端 `aiService.ts` 已解析）：
+
+- `event: tool` → `data: {"name":"write_file","path":"src/a.ts","ok":true,"note":"..."}`，每个工具调用一条；
+- `event: degraded` → 服务端检测到端点不支持 `tools` 后自动降级为纯聊天，前端展示提示；
+- 其余为 OpenAI 流式 delta（Phase 2 最终回答）。
+
+模型要求：端点须支持 `/chat/completions` 的 `tools` / `tool_choice` 参数
+（DeepSeek 等主流兼容模型可用）；不支持的端点自动降级为纯流式聊天，不执行文件操作。

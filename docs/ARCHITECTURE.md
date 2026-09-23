@@ -64,13 +64,13 @@ Lumen 是「浏览器客户端 + 本机桥接」架构的 IDE：前端是 Vue 3 
 | 搜索 | `filepath.WalkDir` 遍历工作区，自动跳过 `node_modules/.git/dist`；替换支持正则、大小写开关、dry-run 试运行 |
 | LSP | 后端持有语言服务器子进程，按 `language` 建会话；前端只发 `method/params`，后端转 JSON-RPC；诊断累积后经 `/api/lsp/diagnostics` 拉取 |
 | DAP | 后端 spawn `dlv dap` 并自动选空闲 TCP 端口，按 DAP 线格式（Content-Length 分帧）通信；断点在 `initialized` 后统一下发再 `configurationDone`；事件经 SSE 广播 |
-| AI | 前端提供 Key/Model/BaseURL，后端以 `stream: true` 代理 OpenAI 兼容的 `/chat/completions`，SSE 透传 |
+| AI | 前端提供 Key/Model/BaseURL；后端注入 agent system prompt 并执行「非流式工具循环 + 流式回答」两阶段（见 `server/ai_tools.go`）：模型可调用 read/write/edit/search/list 五个工具在真实工作区操作文件，工具结果回填后继续，最多 6 轮；随后经 SSE 下发工具轨迹与最终流式回答。端点不支持 `tools` 时自动降级为纯聊天 |
 
 ### SSE 流
 
 - `GET /api/term`：终端输出流，`data: <行>` 帧。
 - `GET /api/debug/events`：DAP 事件流，连接即推送当前状态；会话结束广播 `lumen/status: idle`。
-- `POST /api/ai/chat`：AI 对话流式返回（透传上游 SSE）。
+- `POST /api/ai/chat`：AI 对话两阶段 SSE —— 先发 `event: tool` 工具轨迹（`data: {"name","path","ok","note"}`），支持工具调用时还会发 `event: degraded` 降级提示；随后透传上游 OpenAI 流式 delta。
 
 ## 前端关键流程
 
@@ -99,6 +99,8 @@ Lumen 是「浏览器客户端 + 本机桥接」架构的 IDE：前端是 Vue 3 
 
 ## 安全边界
 
-- 后端所有路径均经 `resolve()` 校验，禁止跳出工作区根目录。
+- 后端所有路径均经 `resolve()` 校验，禁止跳出工作区根目录；AI 工具额外经 `resolveSafe()` 做符号链接解析，写操作经 `checkAITargetPath()` 拒绝隐藏路径组件（`.git`/`.env`/`.lumen` 等）。
 - Git 命令使用 `-C <root>` 限定作用域；`/api/git/*` 不接收任意参数拼接。
+- CORS 采用本地来源白名单（localhost / 127.0.0.1 / ::1），拒绝任意网站跨域访问本地文件 API；所有 POST/PUT 请求体上限 10MB，终端单命令上限 32KB；HTTP server 配置了读头超时与空闲超时（SSE 端点保留无限写超时）。
 - AI Key 只存浏览器 localStorage，请求仅经本地后端转发给用户配置的服务商。
+- 前端 HTML 预览 iframe 使用 sandbox（允许脚本但**不**授予同源权限），避免被预览的文档逃逸到 Lumen 来源。

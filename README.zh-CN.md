@@ -13,7 +13,7 @@
 - **集成终端**：持久化 shell（`cd`/管道/环境变量跨命令保留），SSE 实时输出
 - **LSP**：内置常见语言服务器（gopls、pyright、typescript-language-server 等）的启动、请求转发与诊断聚合
 - **调试**：基于 DAP + delve（dlv）的 Go 调试，支持断点、单步、调用栈、变量、监视与 REPL
-- **AI 侧栏**：在面板中配置 API Key / 模型 / Base URL，对话流式输出，密钥仅存本机浏览器
+- **AI 侧栏**：在面板中配置 API Key / 模型 / Base URL，对话流式输出，密钥仅存本机浏览器。后端代理支持 OpenAI 风格工具调用（tool calling），模型可通过服务端工具循环在工作区内读取、写入、编辑、搜索文件，每次工具调用都会以轨迹形式显示在面板中。
 - **国际化**：界面支持英文与简体中文即时切换（localStorage 记忆，默认跟随浏览器语言）
 - **工作台**：命令面板、快速打开（⌘P）、快捷键速查、活动栏/侧栏/状态栏、扩展命令
 
@@ -89,6 +89,7 @@ miniwebide/
 │   └── types/               # 全局类型声明
 ├── server/                  # 本地 Go 后端 lumen-server（标准库实现）
 │   ├── main.go              # HTTP 路由、文件/Git/终端/AI/静态托管
+│   ├── ai_tools.go          # AI 代理工具循环：read / write / edit / search / list（含测试）
 │   ├── search.go            # 文件名/内容搜索与批量替换
 │   ├── lsp.go               # LSP 客户端桥接
 │   ├── dap.go               # DAP 客户端桥接（dlv）
@@ -102,4 +103,4 @@ miniwebide/
 - **浏览器打开后提示「请启动本地后端」**：确认 `lumen-server` 已在 `:5678` 运行；若用 Chrome/Edge 可退回 FSA 模式直接授权目录。
 - **调试按钮报错「未找到 delve」**：执行 `go install github.com/go-delve/delve/cmd/dlv@latest`，并确保 `~/go/bin` 在 PATH 中。
 - **文件过大打不开**：单文件读取上限为 5MB（前后端一致）。
-- **AI 侧栏**：需要自行填入 API Key，密钥仅保存在浏览器 localStorage，请求经本地后端代理转发。
+- **AI 侧栏**：需要自行填入 API Key，密钥仅保存在浏览器 localStorage，请求经本地后端代理转发。若需使用代理的文件操作能力（读取/写入/编辑/搜索工具），模型端点须支持 `/chat/completions` 中的 OpenAI 风格 `tools` 参数；不支持的端点会自动降级为纯流式聊天（面板会给出提示）。
