@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,14 +26,16 @@ import (
 
 const version = "0.1.0"
 const maxFileSize = 5 * 1024 * 1024 // per-file 5MB, matching the frontend limit
+const maxRequestBytes = 10 * 1024 * 1024
 
 var (
 	rootFlag string
 	portFlag string
 	distFlag string
 
-	root     string // absolute path of the workspace root
-	rootReal string // canonical path of root after symlink resolution (macOS /tmp -> /private/tmp, etc.)
+	rootMu   sync.RWMutex // guards root / rootReal / rootName (set from the web UI while other handlers read them)
+	root     string       // absolute path of the workspace root
+	rootReal string       // canonical path of root after symlink resolution (macOS /tmp -> /private/tmp, etc.)
 	rootName string
 	distPath string
 )
@@ -75,12 +78,22 @@ func main() {
 	}
 
 	addr := ":" + portFlag
-	if root == "" {
+	if currentRoot() == "" {
 		log.Printf("Lumen 后端已启动: http://localhost%s  （尚未设置工作目录，打开网页后填入，或用 --root 启动）", addr)
 	} else {
-		log.Printf("Lumen 后端已启动: http://localhost%s  root=%s", addr, root)
+		log.Printf("Lumen 后端已启动: http://localhost%s  root=%s", addr, currentRoot())
 	}
-	if err := http.ListenAndServe(addr, corsMiddleware(http.HandlerFunc(rootHandler))); err != nil {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           corsMiddleware(http.HandlerFunc(rootHandler)),
+		ReadHeaderTimeout: 10 * time.Second,
+		// IdleTimeout keeps keep-alive connections from lingering forever.
+		IdleTimeout: 90 * time.Second,
+		// WriteTimeout is deliberately left at zero: the AI chat and terminal
+		// endpoints stream indefinitely (SSE), so a global write deadline would
+		// kill long-running requests.
+	}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
 }
@@ -116,24 +129,49 @@ func setRoot(p string) {
 	if err != nil || !info.IsDir() {
 		return
 	}
-	root = abs
 	// Resolve symlinks to a canonical path so it lines up with the real paths returned by the debugger (dlv).
-	if real, rerr := filepath.EvalSymlinks(abs); rerr == nil {
-		rootReal = real
+	var real string
+	if r, rerr := filepath.EvalSymlinks(abs); rerr == nil {
+		real = r
 	} else {
-		rootReal = abs
+		real = abs
 	}
+	rootMu.Lock()
+	root = abs
+	rootReal = real
 	rootName = info.Name()
+	rootMu.Unlock()
+}
+
+// currentRoot / currentRootReal / currentRootName return snapshot values so handlers never read
+// the root globals while handleSetRoot is swapping them (avoid data races and torn reads).
+func currentRoot() string {
+	rootMu.RLock()
+	defer rootMu.RUnlock()
+	return root
+}
+
+func currentRootReal() string {
+	rootMu.RLock()
+	defer rootMu.RUnlock()
+	return rootReal
+}
+
+func currentRootName() string {
+	rootMu.RLock()
+	defer rootMu.RUnlock()
+	return rootName
 }
 
 // resolve converts a frontend-relative path to a local absolute path and guards against directory traversal.
 func resolve(rel string) (string, error) {
-	if root == "" {
+	r := currentRoot()
+	if r == "" {
 		return "", errors.New("尚未设置工作目录，请先 POST /api/root")
 	}
 	rel = strings.TrimPrefix(rel, "/")
-	abs := filepath.Join(root, rel)
-	if abs != root && !strings.HasPrefix(abs, root+string(os.PathSeparator)) {
+	abs := filepath.Join(r, rel)
+	if abs != r && !strings.HasPrefix(abs, r+string(os.PathSeparator)) {
 		return "", errors.New("路径超出工作目录范围")
 	}
 	return abs, nil
@@ -142,6 +180,12 @@ func resolve(rel string) (string, error) {
 // ---------- Routing ----------
 
 func rootHandler(w http.ResponseWriter, r *http.Request) {
+	// Cap the request body for all write endpoints (AI chat payloads, file
+	// uploads, git commits). A 10MB ceiling is generous for the largest
+	// realistic payload and keeps slowloris-style floods from pinning memory.
+	if r.Method == http.MethodPost || r.Method == http.MethodPut {
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
+	}
 	if strings.HasPrefix(r.URL.Path, "/api") {
 		apiHandler(w, r)
 		return
@@ -226,10 +270,10 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 
 func handleMeta(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{
-		"needRoot": root == "",
-		"root":     root,
-		"rootReal": rootReal,
-		"rootName": rootName,
+		"needRoot": currentRoot() == "",
+		"root":     currentRoot(),
+		"rootReal": currentRootReal(),
+		"rootName": currentRootName(),
 		"version":  version,
 	})
 }
@@ -252,18 +296,22 @@ func handleSetRoot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "目录不存在", http.StatusBadRequest)
 		return
 	}
-	root = abs
-	rootName = info.Name()
 	// Resolve symlinks to a canonical path, like setRoot does, so DAP path mapping stays
 	// consistent when the workspace is chosen from the web UI (macOS /tmp -> /private/tmp).
-	if real, rerr := filepath.EvalSymlinks(abs); rerr == nil {
-		rootReal = real
+	var real string
+	if r, rerr := filepath.EvalSymlinks(abs); rerr == nil {
+		real = r
 	} else {
-		rootReal = abs
+		real = abs
 	}
+	rootMu.Lock()
+	root = abs
+	rootReal = real
+	rootName = info.Name()
+	rootMu.Unlock()
 	// Persisted to ~/.lumen/root.json so it survives page reloads
 	_ = os.MkdirAll(filepath.Dir(configPath()), 0o755)
-	if b, err := json.Marshal(map[string]string{"root": root}); err == nil {
+	if b, err := json.Marshal(map[string]string{"root": currentRoot()}); err == nil {
 		_ = os.WriteFile(configPath(), b, 0o644)
 	}
 	handleMeta(w, r)
@@ -528,9 +576,14 @@ type fileHit struct {
 var fileSearchLimit = errors.New("limit")
 
 func handleFileSearch(w http.ResponseWriter, r *http.Request) {
+	rRoot := currentRoot()
+	if rRoot == "" {
+		http.Error(w, "尚未设置工作目录", http.StatusBadRequest)
+		return
+	}
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	var results []fileHit
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(rRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
@@ -544,7 +597,7 @@ func handleFileSearch(w http.ResponseWriter, r *http.Request) {
 		if name == ".DS_Store" {
 			return nil
 		}
-		rel, _ := filepath.Rel(root, p)
+		rel, _ := filepath.Rel(rRoot, p)
 		if q == "" || strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(rel), q) {
 			results = append(results, fileHit{Path: rel, Name: name})
 			if len(results) >= 300 {
@@ -587,9 +640,33 @@ func serveSPA(w http.ResponseWriter, r *http.Request) {
 
 // ---------- Utilities ----------
 
+// isLocalOrigin reports whether a browser Origin header points at the local
+// machine (the dev proxy on 5173 or the backend itself on 5678). Requests from
+// arbitrary websites must not be able to reach the file API (CSRF / DNS rebinding).
+func isLocalOrigin(origin string) bool {
+	if origin == "" {
+		return true // same-origin (the SPA itself), curl, or non-browser clients
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "0.0.0.0" ||
+		strings.HasSuffix(h, ".localhost")
+}
+
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		origin := r.Header.Get("Origin")
+		if origin != "" && !isLocalOrigin(origin) {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
+		}
+		if origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		if r.Method == http.MethodOptions {
@@ -633,10 +710,11 @@ type gitCommit struct {
 }
 
 func gitRun(args ...string) (string, error) {
-	if root == "" {
+	r := currentRoot()
+	if r == "" {
 		return "", errors.New("尚未设置工作目录")
 	}
-	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+	cmd := exec.Command("git", append([]string{"-C", r}, args...)...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -860,13 +938,14 @@ var (
 func startShell() {
 	shellMu.Lock()
 	defer shellMu.Unlock()
-	if shell != nil || root == "" {
+	r := currentRoot()
+	if shell != nil || r == "" {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := exec.CommandContext(ctx, "sh")
-	c.Dir = root
-	c.Env = append(os.Environ(), "PWD="+root, "TERM=dumb", "PS1=")
+	c.Dir = r
+	c.Env = append(os.Environ(), "PWD="+r, "TERM=dumb", "PS1=")
 	stdin, err := c.StdinPipe()
 	if err != nil {
 		cancel()
@@ -921,7 +1000,10 @@ func handleTermStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if origin := r.Header.Get("Origin"); origin != "" && isLocalOrigin(origin) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+	}
 
 	termMu.Lock()
 	if termOpen {
@@ -943,7 +1025,7 @@ func handleTermStream(w http.ResponseWriter, r *http.Request) {
 		stopShell()
 	}()
 
-	dir := root
+	dir := currentRoot()
 	if dir == "" {
 		dir = "(未设置工作目录)"
 	}
@@ -951,7 +1033,7 @@ func handleTermStream(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 
 	ensureShellRunning()
-	if root != "" && shell == nil {
+	if currentRoot() != "" && shell == nil {
 		fmt.Fprintf(w, "data: 终端启动失败：无法在工作目录启动 shell。\n\n")
 		flusher.Flush()
 	}
@@ -980,11 +1062,15 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := strings.TrimRight(strings.TrimRight(body.Cmd, "\r"), "\n")
+	if len(cmd) > 32*1024 {
+		http.Error(w, "命令过长", http.StatusBadRequest)
+		return
+	}
 	if cmd == "" {
 		writeJSON(w, map[string]any{"ok": true})
 		return
 	}
-	if root == "" {
+	if currentRoot() == "" {
 		termBroadcast("尚未设置工作目录，无法执行命令。请先打开一个文件夹。")
 		termBroadcast("")
 		writeJSON(w, map[string]any{"ok": true})
@@ -1016,25 +1102,30 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 // agent's visible working trail.
 
 // aiChatClient wraps the OpenAI-compatible endpoint config for one request.
+// The HTTP client is shared so connection pooling survives the multi-round
+// tool loop instead of opening a new transport per round.
 type aiChatClient struct {
-	key   string
-	model string
-	base  string
+	key    string
+	model  string
+	base   string
+	client *http.Client
 }
 
-func (c *aiChatClient) do(payload map[string]any) (*http.Response, error) {
+func (c *aiChatClient) do(ctx context.Context, payload map[string]any) (*http.Response, error) {
 	pj, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(c.base, "/")+"/chat/completions", bytes.NewReader(pj))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.base, "/")+"/chat/completions", bytes.NewReader(pj))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 120 * time.Second}
-	return client.Do(req)
+	if c.client == nil {
+		c.client = &http.Client{Timeout: 120 * time.Second}
+	}
+	return c.client.Do(req)
 }
 
 // aiSystemPrompt tells the model it can operate on files and how paths work.
@@ -1043,7 +1134,7 @@ func aiSystemPrompt() string {
 Workspace root: %s
 All tool paths are relative to the workspace root; use forward slashes and no leading slash (e.g. "src/main.ts"). Paths outside the workspace are rejected by the server.
 Tools: read_file (read a file), write_file (create/overwrite a file), edit_file (replace exact text; old_text must appear exactly once), search_content (full-text search), list_dir (list a directory).
-Prefer edit_file over write_file when only a small part of a file changes. Read files before editing so old_text matches exactly. When the user asks for a file task, inspect the relevant files first, then make the changes and summarize what you did.`, root)
+Prefer edit_file over write_file when only a small part of a file changes. Read files before editing so old_text matches exactly. When the user asks for a file task, inspect the relevant files first, then make the changes and summarize what you did.`, currentRoot())
 }
 
 // extractAssistantMessage pulls the assistant message out of a non-streaming
@@ -1074,11 +1165,14 @@ func toolsUnsupportedDetected(status int, body []byte) bool {
 }
 
 // writeSSEHeaders sets the shared SSE response headers and commits status 200.
-func writeSSEHeaders(w http.ResponseWriter) {
+func writeSSEHeaders(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if origin := r.Header.Get("Origin"); origin != "" && isLocalOrigin(origin) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -1091,7 +1185,7 @@ func streamSSERelay(w http.ResponseWriter, r *http.Request, resp *http.Response,
 		io.Copy(w, resp.Body)
 		return
 	}
-	writeSSEHeaders(w)
+	writeSSEHeaders(w, r)
 	if prefix != "" {
 		fmt.Fprint(w, prefix)
 		flusher.Flush()
@@ -1133,6 +1227,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 		base = "https://api.deepseek.com"
 	}
 	client := &aiChatClient{key: body.Key, model: model, base: base}
+	ctx := r.Context()
 
 	// Inject agent instructions into the conversation (preserving an existing system message).
 	messages := append([]map[string]any(nil), body.Messages...)
@@ -1156,7 +1251,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	rounds := 0
 	for rounds < aiMaxToolRounds {
 		rounds++
-		resp, err := client.do(map[string]any{
+		resp, err := client.do(ctx, map[string]any{
 			"model":       model,
 			"messages":    messages,
 			"tools":       tools,
@@ -1173,7 +1268,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 			if toolsUnsupportedDetected(resp.StatusCode, b) {
 				// Provider without tool-calling support: degrade to plain streaming
 				// chat and tell the frontend so it can surface a hint.
-				plain, perr := client.do(map[string]any{"model": model, "messages": messages, "stream": true})
+				plain, perr := client.do(ctx, map[string]any{"model": model, "messages": messages, "stream": true})
 				if perr != nil {
 					http.Error(w, "调用 AI 服务失败: "+perr.Error(), http.StatusBadGateway)
 					return
@@ -1243,7 +1338,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 
 	// Phase 2: stream the final answer (without tools, so the model cannot start
 	// another tool round mid-stream), emitting tool traces first.
-	streamResp, err := client.do(map[string]any{"model": model, "messages": messages, "stream": true})
+	streamResp, err := client.do(ctx, map[string]any{"model": model, "messages": messages, "stream": true})
 	if err != nil {
 		http.Error(w, "调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
 		return
@@ -1265,7 +1360,10 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if origin := r.Header.Get("Origin"); origin != "" && isLocalOrigin(origin) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+	}
 	w.WriteHeader(http.StatusOK)
 	for _, tr := range traces {
 		te, _ := json.Marshal(tr)

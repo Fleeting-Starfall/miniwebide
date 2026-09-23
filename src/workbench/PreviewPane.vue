@@ -4,7 +4,7 @@
       v-if="isHtml"
       class="frame"
       :srcdoc="html"
-      sandbox="allow-scripts allow-same-origin"
+      sandbox="allow-scripts allow-popups allow-forms allow-modals"
     />
     <div v-else class="md" v-html="html" />
   </div>

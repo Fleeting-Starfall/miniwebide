@@ -172,11 +172,12 @@ func resolveSafe(rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	rReal := currentRootReal()
 	probe := abs
 	for {
 		real, rerr := filepath.EvalSymlinks(probe)
 		if rerr == nil {
-			if real != rootReal && !strings.HasPrefix(real, rootReal+string(os.PathSeparator)) {
+			if real != rReal && !strings.HasPrefix(real, rReal+string(os.PathSeparator)) {
 				return "", errors.New("路径超出工作目录范围（符号链接指向外部）")
 			}
 			return abs, nil
@@ -263,7 +264,7 @@ func aiWriteFile(args map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := atomicWrite(root, abs, []byte(content)); err != nil {
+	if err := atomicWrite(currentRoot(), abs, []byte(content)); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("written %s (%d chars)", rel, len(content)), nil
@@ -308,7 +309,7 @@ func aiEditFile(args map[string]any) (string, error) {
 	if n > 1 {
 		return "", fmt.Errorf("old_text is ambiguous (%d occurrences); include more surrounding context", n)
 	}
-	if err := atomicWrite(root, abs, []byte(strings.Replace(content, oldText, newText, 1))); err != nil {
+	if err := atomicWrite(currentRoot(), abs, []byte(strings.Replace(content, oldText, newText, 1))); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("edited %s: replaced 1 occurrence", rel), nil
@@ -323,13 +324,14 @@ func aiSearchContent(args map[string]any) (string, error) {
 	if err != nil {
 		return "", errors.New("invalid query")
 	}
-	base := root
+	base := currentRoot()
 	if dir := aiStringArg(args, "path"); dir != "" {
 		base, err = resolveSafe(dir)
 		if err != nil {
 			return "", err
 		}
 	}
+	rootSnap := currentRoot()
 	var b strings.Builder
 	found := 0
 	_ = filepath.WalkDir(base, func(p string, d fs.DirEntry, werr error) error {
@@ -357,7 +359,7 @@ func aiSearchContent(args map[string]any) (string, error) {
 		if len(matches) == 0 {
 			return nil
 		}
-		rel, _ := filepath.Rel(root, p)
+		rel, _ := filepath.Rel(rootSnap, p)
 		if found > 0 {
 			b.WriteString("\n")
 		}
@@ -380,7 +382,7 @@ func aiSearchContent(args map[string]any) (string, error) {
 
 func aiListDir(args map[string]any) (string, error) {
 	rel := aiStringArg(args, "path")
-	abs := root
+	abs := currentRoot()
 	var err error
 	if rel != "" {
 		abs, err = resolveSafe(rel)

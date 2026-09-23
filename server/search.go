@@ -133,7 +133,8 @@ func handleContentSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "正则表达式无效", http.StatusBadRequest)
 		return
 	}
-	if root == "" {
+	rRoot := currentRoot()
+	if rRoot == "" {
 		http.Error(w, "尚未设置工作目录", http.StatusBadRequest)
 		return
 	}
@@ -144,7 +145,7 @@ func handleContentSearch(w http.ResponseWriter, r *http.Request) {
 	truncated := false
 	stop := false
 
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+	_ = filepath.WalkDir(rRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		if stop {
 			return filepath.SkipAll
 		}
@@ -178,7 +179,7 @@ func handleContentSearch(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		filesScanned++
-		rel, _ := filepath.Rel(root, p)
+		rel, _ := filepath.Rel(rRoot, p)
 		matches := findLineMatches(re, isRegex, q, caseSensitive, string(b))
 		if len(matches) > 0 {
 			results = append(results, searchFileResult{Path: rel, Name: d.Name(), Matches: matches})
@@ -224,7 +225,8 @@ func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "正则表达式无效", http.StatusBadRequest)
 		return
 	}
-	if root == "" {
+	rRoot := currentRoot()
+	if rRoot == "" {
 		http.Error(w, "尚未设置工作目录", http.StatusBadRequest)
 		return
 	}
@@ -235,7 +237,7 @@ func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 	truncated := false
 	stop := false
 
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+	_ = filepath.WalkDir(rRoot, func(p string, d fs.DirEntry, walkErr error) error {
 		if stop {
 			return filepath.SkipAll
 		}
@@ -302,10 +304,10 @@ func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 		}
 		total += c
 		filesChanged++
-		rel, _ := filepath.Rel(root, p)
+		rel, _ := filepath.Rel(rRoot, p)
 		changed = append(changed, rel)
 		if !body.DryRun {
-			if werr := atomicWrite(root, p, []byte(newContent)); werr != nil {
+			if werr := atomicWrite(rRoot, p, []byte(newContent)); werr != nil {
 				return werr
 			}
 		}
