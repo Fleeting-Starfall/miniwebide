@@ -37,5 +37,5 @@ Lumen 两条路都支持，按环境自动选择：
 - **扩展 API 稳定化**：把 `src/contrib/` 的命令注册、树视图接口收敛为窄扩展协议。
 - **多工作区 / 最近工作区**：会话内切换目录、记忆最近列表。
 - **isomorphic-git 支持**：无系统 Git 时提供纯 JS Git 能力。
-- **测试补全**：`server/` 与前端核心服务增加单测（当前仅 `scripts/` 有零依赖纯函数测试）。
+- **测试补全**：为前端核心服务（stores / services）补充单测（当前 `scripts/` 已有零依赖纯函数测试，`server/` 已有 `main / search / lsp / dap` 四个测试文件，CI 中自动运行）。
 - **编辑器体验**：settings.json、片段、多光标、对比视图。

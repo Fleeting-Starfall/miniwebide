@@ -92,7 +92,8 @@ miniwebide/
 │   ├── main.go              # HTTP routing, file / Git / terminal / AI / static hosting
 │   ├── search.go            # File-name / content search and batch replace
 │   ├── lsp.go               # LSP client bridge
-│   └── dap.go               # DAP client bridge (dlv)
+│   ├── dap.go               # DAP client bridge (dlv)
+│   └── *_test.go            # Unit tests for main / search / lsp / dap
 ├── scripts/                 # Zero-dependency script tests (frontend pure functions)
 └── docs/                    # Architecture / API / roadmap docs (Simplified Chinese + English overviews)
 ```

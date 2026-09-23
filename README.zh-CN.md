@@ -74,7 +74,7 @@ miniwebide/
 ├── index.html               # 前端入口 HTML
 ├── package.json
 ├── vite.config.ts           # /api 代理到 :5678
-├── start.sh                 # 一键启动：后端 + 前端开发服务器
+├── start.sh                 # 启动：后端 + 前端开发服务器
 ├── src/
 │   ├── main.ts              # 应用入口（初始化驱动探测、工作台）
 │   ├── App.vue
@@ -91,7 +91,8 @@ miniwebide/
 │   ├── main.go              # HTTP 路由、文件/Git/终端/AI/静态托管
 │   ├── search.go            # 文件名/内容搜索与批量替换
 │   ├── lsp.go               # LSP 客户端桥接
-│   └── dap.go               # DAP 客户端桥接（dlv）
+│   ├── dap.go               # DAP 客户端桥接（dlv）
+│   └── *_test.go            # main / search / lsp / dap 单元测试
 ├── scripts/                 # 零依赖脚本测试（测试前端纯函数）
 └── docs/                    # 架构 / API / 路线图文档（简体中文 + 英文导语）
 ```
