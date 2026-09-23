@@ -62,6 +62,7 @@ cd server && go run . --port 5678 --root /path/to/workspace
 | `npm run dev` | Start the Vite dev server (:5173, `/api` proxied to :5678) |
 | `npm run build` | Type-check (`vue-tsc`) + production build into `dist/` |
 | `npm run preview` | Preview the build output |
+| `npm run test:unit` | Run frontend pure-function tests (`scripts/`) |
 | `cd server && go build ./...` | Build the backend |
 | `cd server && go vet ./...` | Static-check the backend |
 | `cd server && go test ./...` | Run backend tests |
