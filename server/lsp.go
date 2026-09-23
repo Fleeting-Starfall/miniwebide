@@ -1,6 +1,6 @@
-// LSP（Language Server Protocol）客户端：让 Lumen 具备真正的语言智能。
-// 设计对齐 VS Code：语言服务器作为独立进程运行，后端通过 JSON-RPC over stdio 与之通信，
-// 前端经 HTTP 桥接调用。全部使用标准库实现，零第三方依赖。
+// LSP (Language Server Protocol) client: gives Lumen real language intelligence.
+// Design mirrors VS Code: the language server runs as a separate process, and the backend talks to it via JSON-RPC over stdio,
+// while the frontend calls through an HTTP bridge. Implemented entirely with the standard library - zero third-party dependencies.
 package main
 
 import (
@@ -22,16 +22,16 @@ import (
 	"time"
 )
 
-// lspSpec 描述一种语言对应的语言服务器。
+// lspSpec describes the language server for one language.
 type lspSpec struct {
 	Language string   `json:"language"` // LSP languageId
 	Label    string   `json:"label"`
 	Command  string   `json:"command"`
 	Args     []string `json:"args"`
-	Exts     []string `json:"exts"` // 该语言的文件扩展名
+	Exts     []string `json:"exts"` // file extensions for this language
 }
 
-// 语言服务器配置表。命令解析见 resolveCommand（会额外搜索 ~/go/bin、~/.cargo/bin 等常见位置）。
+// Language server configuration table. See resolveCommand for command resolution (also probes ~/go/bin, ~/.cargo/bin, etc.).
 var lspSpecs = []lspSpec{
 	{Language: "go", Label: "Go（gopls）", Command: "gopls", Exts: []string{".go"}},
 	{Language: "rust", Label: "Rust（rust-analyzer）", Command: "rust-analyzer", Exts: []string{".rs"}},
@@ -40,7 +40,7 @@ var lspSpecs = []lspSpec{
 	{Language: "typescript", Label: "TypeScript/JS（typescript-language-server）", Command: "typescript-language-server", Args: []string{"--stdio"}, Exts: []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}},
 }
 
-// ---------- LSP 数据结构（仅取本项目需要的字段）----------
+// ---------- LSP data structures (only the fields this project needs) ----------
 
 type lspPos struct {
 	Line      int `json:"line"`
@@ -74,7 +74,7 @@ type rpcMessage struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-// ---------- 会话 ----------
+// ---------- Sessions ----------
 
 type lspSession struct {
 	language string
@@ -83,7 +83,7 @@ type lspSession struct {
 	stdin    io.WriteCloser
 	stdout   io.ReadCloser
 
-	writeMu sync.Mutex // 保证写 stdin 不会并发交错
+	writeMu sync.Mutex // guards concurrent writes to stdin
 	seq     int64
 
 	pendingMu sync.Mutex
@@ -101,7 +101,7 @@ var (
 	lspSessionMap = map[string]*lspSession{}
 )
 
-// resolveCommand 在 PATH 之外再搜索常见的工具安装目录（go install / cargo install 等）。
+// resolveCommand probes common tool install dirs beyond PATH (go install / cargo install, etc.).
 func resolveCommand(name string) string {
 	if p, err := exec.LookPath(name); err == nil {
 		return p
@@ -124,7 +124,7 @@ func resolveCommand(name string) string {
 	return ""
 }
 
-// lspEnv 返回带常用工具目录的 PATH，避免 spawn 的语言服务器找不到自己的依赖。
+// lspEnv returns a PATH that includes common tool dirs, so spawned language servers can find their dependencies.
 func lspEnv() []string {
 	home, _ := os.UserHomeDir()
 	extra := []string{
@@ -154,13 +154,13 @@ func fileURI(path string) string {
 	return "file://" + p
 }
 
-// uriToPath 把 file:// URI 转回本机绝对路径。
+// uriToPath converts a file:// URI back to a local absolute path.
 func uriToPath(uri string) string {
 	p := strings.TrimPrefix(uri, "file://")
 	return p
 }
 
-// ---------- 启动 / 关闭 ----------
+// ---------- Start / stop ----------
 
 func startLSPSession(spec lspSpec) (*lspSession, error) {
 	bin := resolveCommand(spec.Command)
@@ -213,7 +213,7 @@ func (s *lspSession) close() {
 	go func() { _ = s.cmd.Wait() }()
 }
 
-// initialize 完成 LSP 握手：initialize 请求 + initialized 通知。
+// initialize completes the LSP handshake: initialize request + initialized notification.
 func (s *lspSession) initialize() error {
 	pid := os.Getpid()
 	params := map[string]any{
@@ -293,7 +293,7 @@ func (s *lspSession) initialize() error {
 	return nil
 }
 
-// ---------- 收发 ----------
+// ---------- Send / receive ----------
 
 func (s *lspSession) writeMessage(v any) error {
 	data, err := json.Marshal(v)
@@ -316,10 +316,10 @@ type outgoing struct {
 	ID      *int64 `json:"id,omitempty"`
 	Method  string `json:"method,omitempty"`
 	Params  any    `json:"params,omitempty"`
-	Result  any    `json:"result,omitempty"` // 响应服务器主动请求时使用
+	Result  any    `json:"result,omitempty"` // used when responding to server-initiated requests
 }
 
-// normalizeParams：LSP 多数方法要求 params 是对象，nil 时补空对象。
+// normalizeParams: most LSP methods require params to be an object; pad with {} when nil.
 func normalizeParams(params json.RawMessage) any {
 	if len(params) == 0 || string(params) == "null" {
 		return map[string]any{}
@@ -363,7 +363,7 @@ func (s *lspSession) notify(method string, params any) error {
 	return s.writeMessage(outgoing{JSONRPC: "2.0", Method: method, Params: params})
 }
 
-// readLoop 持续读取语言服务器的 stdout，按 Content-Length 分帧解析。
+// readLoop keeps reading the language server's stdout, framed by Content-Length.
 func (s *lspSession) readLoop() {
 	br := bufio.NewReader(s.stdout)
 	for {
@@ -376,7 +376,7 @@ func (s *lspSession) readLoop() {
 			}
 			line = strings.TrimRight(line, "\r\n")
 			if line == "" {
-				break // 头部结束
+				break // end of headers
 			}
 			if strings.HasPrefix(strings.ToLower(line), "content-length:") {
 				if n, err := strconv.Atoi(strings.TrimSpace(line[len("content-length:"):])); err == nil {
@@ -401,7 +401,7 @@ func (s *lspSession) readLoop() {
 }
 
 func (s *lspSession) dispatch(msg *rpcMessage) {
-	// 1) 对我们请求的响应
+	// 1) responses to our requests
 	if msg.ID != nil && msg.Method == "" {
 		s.pendingMu.Lock()
 		ch := s.pending[*msg.ID]
@@ -415,7 +415,7 @@ func (s *lspSession) dispatch(msg *rpcMessage) {
 		return
 	}
 
-	// 2) 服务器主动发来的通知
+	// 2) notifications sent by the server
 	if msg.ID == nil {
 		if msg.Method == "textDocument/publishDiagnostics" {
 			var p struct {
@@ -435,7 +435,7 @@ func (s *lspSession) dispatch(msg *rpcMessage) {
 		return
 	}
 
-	// 3) 服务器向我们发起的请求（如拉取配置、申请能力）—— 必须回，否则服务器会卡住
+	// 3) requests the server makes to us (e.g. pull config, register capability) - must reply or the server stalls
 	go s.answerServerRequest(msg)
 }
 
@@ -443,7 +443,7 @@ func (s *lspSession) answerServerRequest(msg *rpcMessage) {
 	var result any
 	switch msg.Method {
 	case "workspace/configuration":
-		// 按请求的 items 数量回等长的 null 数组
+		// Respond with a null array of the same length as the requested items
 		var p struct {
 			Items []map[string]any `json:"items"`
 		}
@@ -473,7 +473,7 @@ func (s *lspSession) answerServerRequest(msg *rpcMessage) {
 	_ = s.writeMessage(outgoing{JSONRPC: "2.0", ID: msg.ID, Result: result})
 }
 
-// ---------- HTTP 接口 ----------
+// ---------- HTTP API ----------
 
 func handleLSPServers(w http.ResponseWriter, _ *http.Request) {
 	lspMu.Lock()
@@ -547,7 +547,7 @@ func handleLSPRequest(w http.ResponseWriter, r *http.Request) {
 		Language string          `json:"language"`
 		Method   string          `json:"method"`
 		Params   json.RawMessage `json:"params"`
-		Timeout  int             `json:"timeout"` // 毫秒，可选
+		Timeout  int             `json:"timeout"` // milliseconds, optional
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Language == "" || in.Method == "" {
 		http.Error(w, "缺少 language/method", http.StatusBadRequest)

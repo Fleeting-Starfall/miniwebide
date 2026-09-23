@@ -1,12 +1,12 @@
 package main
 
-// DAP（Debug Adapter Protocol）客户端：把 `dlv dap` 起成子进程，dlv 以 headless TCP
-// 模式监听随机端口（地址打到 stderr），后端解析端口后用 TCP 连接，按 DAP 线格式
-// （Content-Length 分帧的 JSON）通信，再经 HTTP 把能力桥接给前端。
-// 与 LSP 同源思路——后端持有语言/调试适配器，前端只发高层指令、收事件。
+// DAP (Debug Adapter Protocol) client: spawns `dlv dap` as a child process; dlv runs as a headless TCP
+// dlv listens on a random port (printed to stderr); the backend parses the port and connects over TCP, speaking the DAP line protocol.
+// (Content-Length framed JSON) server, and the capability is bridged to the frontend over HTTP.
+// Same idea as LSP: the backend owns the language/debug adapter while the frontend only sends high-level commands and receives events.
 //
-// 协议细节参考 https://microsoft.github.io/debug-adapter-protocol/
-// 当前实现面向 Go + delve（dlv dap），架构对其它语言适配器可扩展。
+// Protocol details: https://microsoft.github.io/debug-adapter-protocol/
+// Currently targets Go + delve (dlv dap); the architecture is extensible to other language adapters.
 
 import (
 	"bufio"
@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-// ---------- DAP 消息 ----------
+// ---------- DAP messages ----------
 
 type dapMessage struct {
 	Seq       int             `json:"seq"`
@@ -39,7 +39,7 @@ type dapMessage struct {
 	RequestSeq int            `json:"request_seq,omitempty"`
 }
 
-// ---------- SSE 事件广播 ----------
+// ---------- SSE event broadcast ----------
 
 type sseHub struct {
 	mu   sync.Mutex
@@ -73,7 +73,7 @@ func (h *sseHub) pub(m dapMessage) {
 	}
 }
 
-// ---------- 调试会话 ----------
+// ---------- Debug session ----------
 
 type bpEntry struct {
 	Path  string `json:"path"`
@@ -141,7 +141,7 @@ func (s *dapSession) kill() {
 	}
 }
 
-// request 发送一条 DAP 请求并等待其响应（带超时）。
+// request sends one DAP request and waits for its response (with timeout).
 func (s *dapSession) request(command string, args json.RawMessage, timeout time.Duration) (*dapMessage, error) {
 	s.mu.Lock()
 	if s.closed {
@@ -173,7 +173,7 @@ func (s *dapSession) request(command string, args json.RawMessage, timeout time.
 	}
 }
 
-// readLoop 持续从适配器读取消息，响应回填 pending，事件广播给前端。
+// readLoop keeps reading messages from the adapter, resolves pending requests, and broadcasts events to the frontend.
 func (s *dapSession) readLoop(r io.Reader) {
 	br := bufio.NewReader(r)
 	for {
@@ -204,8 +204,8 @@ func (s *dapSession) readLoop(r io.Reader) {
 				switch msg.Event {
 			case "initialized":
 				s.setStatus("initialized", "")
-				// 收到 initialized 后由后端统一下发断点并 configurationDone，
-				// 避免前端 SSE 错过事件导致程序永不运行。
+				// After "initialized", the backend sends breakpoints and configurationDone in one shot,
+				// so the frontend cannot miss events over SSE and leave the program stuck.
 				go s.configureBreakpointsAndRun()
 			case "stopped":
 				s.setStatus("stopped", "")
@@ -219,8 +219,8 @@ func (s *dapSession) readLoop(r io.Reader) {
 	}
 }
 
-// configureBreakpointsAndRun 在 initialized 之后下发断点并发起 configurationDone，
-// dlv 收到后才真正把目标跑起来。
+// configureBreakpointsAndRun sends breakpoints after "initialized" and issues configurationDone,
+// so dlv only starts the target once it has received them.
 func (s *dapSession) configureBreakpointsAndRun() {
 	s.mu.Lock()
 	bps := s.breakpoints
@@ -240,7 +240,7 @@ func (s *dapSession) configureBreakpointsAndRun() {
 	_, _ = s.request("configurationDone", json.RawMessage("{}"), 10*time.Second)
 }
 
-// startDAP 启动一个新的调试会话：spawn dlv dap、握手 initialize、发起 launch。
+// startDAP begins a new debug session: spawns dlv dap, handshakes initialize, and issues launch.
 func startDAP(program, cwd string, args []string, env map[string]string, mode string, breakpoints []bpEntry) error {
 	dapMu.Lock()
 	if dapSess != nil {
@@ -262,7 +262,7 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 		return fmt.Errorf("dlv not found")
 	}
 
-	// 自己选一个空闲端口交给 dlv 监听，避免解析其 stderr（管道下可能缓冲不出行）。
+	// Pick a free port ourselves and hand it to dlv, avoiding stderr parsing (pipes may buffer and never flush a line).
 	port, perr := freePort()
 	if perr != nil {
 		s.setStatus("error", "分配调试端口失败: "+perr.Error())
@@ -271,7 +271,7 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 	cmd := exec.Command(adapter, "dap", "--listen=127.0.0.1:"+port)
 	cmd.Dir = cwd
 	cmd.Env = os.Environ()
-	cmd.Stderr = os.Stderr // dlv 自身报错落到后端日志，方便排查
+	cmd.Stderr = os.Stderr // dlv's own errors go to the backend log for diagnosis
 	cmd.Stdout = nil
 	if err := cmd.Start(); err != nil {
 		s.setStatus("error", "启动 dlv 失败: "+err.Error())
@@ -279,7 +279,7 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 	}
 	s.cmd = cmd
 
-	// dlv 绑定端口需要一点时间，重试拨号最多 5 秒。
+	// Binding the port takes dlv a moment; retry dialing for up to 5 seconds.
 	var conn net.Conn
 	var derr error
 	for i := 0; i < 50; i++ {
@@ -301,7 +301,7 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 		_ = cmd.Wait()
 	}()
 
-	// 1) initialize 握手
+	// 1) initialize handshake
 	initArgs := mustJSON(map[string]any{
 		"clientID":                     "lumen",
 		"clientName":                   "Lumen",
@@ -324,9 +324,9 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 		return fmt.Errorf("%s", resp.Message)
 	}
 
-	// 2) launch（dlv 负责编译/启动目标；debug=当前包，exec=已编译二进制，test=测试）
-	// 注意：dlv 会把 program 直接传给 `go build`，绝对目录会被当成包导入路径而报错，
-	// 因此 debug/test 模式一律用相对 dlvCwd 的 "."（与 VS Code go-debug 默认一致）。
+	// 2) launch (dlv builds/starts the target; debug=current package, exec=prebuilt binary, test=tests)
+	// Note: dlv passes program straight to `go build`; an absolute directory would be treated as a package import path and fail,
+	// so debug/test modes always use "." relative to dlvCwd (same default as VS Code go-debug).
 	launchProgram := program
 	if mode != "exec" && (launchProgram == "" || filepath.Clean(launchProgram) == filepath.Clean(cwd)) {
 		launchProgram = "."
@@ -352,7 +352,7 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 	return nil
 }
 
-// forwardRequest 把前端的任意 DAP 请求转给适配器并返回响应。
+// forwardRequest relays any frontend DAP request to the adapter and returns the response.
 func forwardRequest(command string, args json.RawMessage) (*dapMessage, error) {
 	dapMu.Lock()
 	s := dapSess
@@ -382,7 +382,7 @@ func findDlv() string {
 	return ""
 }
 
-// freePort 在 127.0.0.1 上临时监听一个空闲端口并返回端口号（随后关闭，交给 dlv 复用）。
+// freePort briefly listens on 127.0.0.1 to find a free port and returns it (closing it for dlv to reuse).
 func freePort() (string, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -396,8 +396,8 @@ func freePort() (string, error) {
 	return port, nil
 }
 
-// normalizePath 解析符号链接得到规范路径（macOS /tmp -> /private/tmp），
-// 让下给 dlv 的断点路径与调试器内部看到的真实路径一致；失败则原样返回。
+// normalizePath resolves symlinks to a canonical path (macOS /tmp -> /private/tmp),
+// Make breakpoint paths sent to dlv match the real paths seen inside the debugger; fall back to the input on failure.
 func normalizePath(p string) string {
 	if real, err := filepath.EvalSymlinks(p); err == nil {
 		return real
@@ -405,7 +405,7 @@ func normalizePath(p string) string {
 	return p
 }
 
-// ---------- 线格式编解码 ----------
+// ---------- Line-format codec ----------
 
 func writeDAPMessage(w io.Writer, m dapMessage) error {
 	b, err := json.Marshal(m)
@@ -451,7 +451,7 @@ func readDAPMessage(r *bufio.Reader) (*dapMessage, error) {
 	return &m, nil
 }
 
-// ---------- HTTP 处理器 ----------
+// ---------- HTTP handlers ----------
 
 func handleDebugStart(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -497,7 +497,7 @@ func handleDebugStop(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "status": "idle"})
 		return
 	}
-	// 先礼貌地发 disconnect，再强杀进程兜底。
+	// Politely send disconnect first, then force-kill the process as a fallback.
 	if b, err := json.Marshal(map[string]any{"terminateDebuggee": true}); err == nil {
 		_, _ = s.request("disconnect", b, 5*time.Second)
 	}
@@ -505,8 +505,8 @@ func handleDebugStop(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "status": "exited"})
 }
 
-// clearSession 在会话读循环结束时把全局 dapSess 清空并广播 idle，
-// 避免状态永久停在 exited/error、以及旧 sseHub 与 goroutine 泄漏。
+// clearSession clears the global dapSess when the session read loop ends and broadcasts idle,
+// Avoid the state getting stuck in exited/error and leaking old sseHub instances and goroutines.
 func clearSession(s *dapSession) {
 	dapMu.Lock()
 	if dapSess == s {
@@ -568,13 +568,13 @@ func handleDebugEvents(w http.ResponseWriter, r *http.Request) {
 			"body": map[string]any{"status": "idle", "error": ""},
 		})))
 		flusher.Flush()
-		// 没有会话也保持连接，等用户启动调试。
+		// Keep the connection even without a session, waiting for the user to start debugging.
 		ctx := r.Context()
 		<-ctx.Done()
 		return
 	}
 
-	// 连接即推送当前状态，让前端立即同步。
+	// Push the current state as soon as a client connects so the frontend syncs immediately.
 	st, em := s.statusSnapshot()
 	fmt.Fprintf(w, "data: %s\n\n", string(mustJSON(map[string]any{
 		"type": "event", "event": "lumen/status",

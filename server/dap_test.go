@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// ---------- DAP 消息编解码 ----------
+// ---------- DAP message codec ----------
 
 func TestWriteDAPMessageRoundTrip(t *testing.T) {
 	var buf bytes.Buffer
@@ -70,17 +70,17 @@ func TestMustJSON(t *testing.T) {
 	if string(b) != `{"a":1}` {
 		t.Fatalf("mustJSON = %s, want {\"a\":1}", string(b))
 	}
-	// 无法序列化的值（chan）应回退为 {}
+	// Non-serializable values (chan) should fall back to {}
 	bad := mustJSON(make(chan int))
 	if string(bad) != "{}" {
 		t.Fatalf("非法值 mustJSON = %s, want {}", string(bad))
 	}
 }
 
-// ---------- handleDebugStop 回归（无会话分支） ----------
+// ---------- handleDebugStop regression (no-session branch) ----------
 
-// 回归测试：上一轮修复 dap.go 时，handleDebugStop 在 dapSess == nil 分支
-// 曾以 nil 参数调用 writeJSON 导致 panic；修复后应稳定返回 status=idle。
+// Regression test: while fixing dap.go, handleDebugStop used to call writeJSON with nil
+// in the dapSess == nil branch, causing a panic; it must now stably return status=idle.
 func TestHandleDebugStopNoSession(t *testing.T) {
 	dapMu.Lock()
 	old := dapSess
@@ -108,7 +108,7 @@ func TestHandleDebugStopNoSession(t *testing.T) {
 	}
 }
 
-// ---------- clearSession 广播 ----------
+// ---------- clearSession broadcast ----------
 
 func TestClearSessionClearsGlobal(t *testing.T) {
 	s := &dapSession{events: newSSEHub()}
@@ -121,7 +121,7 @@ func TestClearSessionClearsGlobal(t *testing.T) {
 		dapMu.Unlock()
 	})
 
-	// 订阅事件，确认 clearSession 会广播 idle
+	// Subscribe to events and confirm clearSession broadcasts idle
 	sub := s.events.sub()
 	clearSession(s)
 

@@ -1,6 +1,6 @@
-// 全文搜索与「在文件中替换」。浏览器不适合逐文件经 HTTP 拉取后在 JS 里跑正则
-// （大仓库慢、且无法实现跨文件替换），故在服务端（root 工作目录）直接走文件系统搜索。
-// 与前端原搜索体验对齐：跳过常见依赖/构建目录，单文件上限沿用 maxFileSize。
+// Full-text search and "replace in files". The browser should not pull every file over HTTP and run regex in JS
+// (slow on large repos and cannot do cross-file replacement), so search runs server-side against the workspace root on the file system.
+// Aligned with the original frontend search behavior: skip common dependency/build dirs and keep the per-file maxFileSize limit.
 package main
 
 import (
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// 跳过这些目录，避免 node_modules / 构建产物把搜索拖死（与前端 searchService 一致）。
+// Skip these directories so node_modules / build output cannot stall the search (mirrors the frontend searchService).
 var searchIgnoreDirs = map[string]bool{
 	"node_modules": true,
 	".git":         true,
@@ -55,9 +55,9 @@ type searchFileResult struct {
 	Matches []searchMatch `json:"matches"`
 }
 
-// compileSearchRe 把搜索条件编译成正则：
-//   - 非正则模式：先 QuoteMeta 转义，按字面量匹配；
-//   - 大小写不敏感：前缀 (?i)（Go 正则默认大小写敏感）。
+// compileSearchRe compiles the search term into a regex:
+//   - literal mode: QuoteMeta-escape the term and match literally;
+//   - case-insensitive: prefix (?i) (Go regex is case-sensitive by default).
 func compileSearchRe(term string, isRegex, caseSensitive bool) (*regexp.Regexp, error) {
 	pattern := term
 	if !isRegex {
@@ -69,7 +69,7 @@ func compileSearchRe(term string, isRegex, caseSensitive bool) (*regexp.Regexp, 
 	return regexp.Compile(pattern)
 }
 
-// findLineMatches 在单文件内容里找所有匹配（逐行，便于返回行号/列号/行文本用于展示）。
+// findLineMatches finds all matches in one file's content (line by line, so line/column numbers and line text can be shown).
 func findLineMatches(re *regexp.Regexp, isRegex bool, term string, caseSensitive bool, content string) []searchMatch {
 	lines := strings.Split(content, "\n")
 	out := make([]searchMatch, 0, 8)
@@ -92,7 +92,7 @@ func findLineMatches(re *regexp.Regexp, isRegex bool, term string, caseSensitive
 			}
 			continue
 		}
-		// 字面量匹配：支持大小写不敏感（保留原大小写片段）
+		// Literal matching: case-insensitive by default (preserves original casing fragments)
 		lowerLine := strings.ToLower(line)
 		lowerTerm := strings.ToLower(term)
 		from := 0
@@ -119,7 +119,7 @@ func findLineMatches(re *regexp.Regexp, isRegex bool, term string, caseSensitive
 	return out
 }
 
-// handleContentSearch 在工作区内做全文搜索，返回 {files, filesScanned, total, truncated}。
+// handleContentSearch runs full-text search in the workspace and returns {files, filesScanned, total, truncated}.
 func handleContentSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	isRegex := r.URL.Query().Get("regex") == "1"
@@ -200,7 +200,7 @@ func handleContentSearch(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleContentReplace 在工作区内「在文件中替换」。dryRun 时只统计不落盘。
+// handleContentReplace replaces text across files in the workspace. dryRun only counts without writing.
 // body: {term, regex, case, replacement, dryRun}
 func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -303,7 +303,7 @@ func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// atomicWrite 先写临时文件再 rename，避免写失败把原文件截断/损坏。
+// atomicWrite writes a temp file then renames, so a failed write cannot truncate/corrupt the original.
 func atomicWrite(_ string, abs string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 		return err

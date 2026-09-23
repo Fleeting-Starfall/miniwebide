@@ -1,4 +1,4 @@
-// 阶段15 大纲解析实测（node --experimental-strip-types）
+// Outline parsing verification (node --experimental-strip-types)
 import { parseMarkdownOutline } from "../src/services/outline.ts";
 
 let pass = 0;
@@ -44,13 +44,13 @@ eq(
   ],
 );
 
-// 闭合 # 应被剥离（## 标题 ##）
+// Closing # markers are stripped (## Title ##)
 eq("末尾 # 剥离", parseMarkdownOutline("## Foo ##\n").map((o) => o.title), ["Foo"]);
-// 无标题
-eq("无标题", parseMarkdownOutline("just text\nno heading"), []);
-// 单行内 # 不匹配（非行首）
+// No title
+eq("No title", parseMarkdownOutline("just text\nno heading"), []);
+// # inside a line does not match (not at line start)
 eq("行内 # 不匹配", parseMarkdownOutline("a # b # c"), []);
-// 行号正确（空行不影响）
+// Line numbers are correct (blank lines do not affect them)
 eq("行号正确", parseMarkdownOutline("\n\n# H\n").map((o) => o.line), [3]);
 
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);

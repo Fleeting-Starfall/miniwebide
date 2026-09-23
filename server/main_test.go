@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// withRoot 在临时目录上设置工作区根目录，测试结束自动还原全局状态。
+// withRoot sets the workspace root to a temp dir and restores the global state after the test.
 func withRoot(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -25,7 +25,7 @@ func withRoot(t *testing.T) string {
 	return dir
 }
 
-// withoutRoot 临时清空工作区根目录。
+// withoutRoot temporarily clears the workspace root.
 func withoutRoot(t *testing.T) {
 	t.Helper()
 	oldRoot, oldReal, oldName := root, rootReal, rootName
@@ -33,7 +33,7 @@ func withoutRoot(t *testing.T) {
 	t.Cleanup(func() { root, rootReal, rootName = oldRoot, oldReal, oldName })
 }
 
-// doReq 向 apiHandler 发起一次请求。
+// doReq issues one request to apiHandler.
 func doReq(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
@@ -42,7 +42,7 @@ func doReq(t *testing.T, method, target, body string) *httptest.ResponseRecorder
 	return rec
 }
 
-// decodeJSON 把响应体解码进 out。
+// decodeJSON decodes the response body into out.
 func decodeJSON(t *testing.T, rec *httptest.ResponseRecorder, out any) {
 	t.Helper()
 	if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
@@ -112,7 +112,7 @@ func TestSetRootInvalid(t *testing.T) {
 	}
 }
 
-// ---------- 文件读写 ----------
+// ---------- File read/write ----------
 
 func TestFileWriteAndRead(t *testing.T) {
 	withRoot(t)
@@ -213,7 +213,7 @@ func TestRename(t *testing.T) {
 	}
 }
 
-// ---------- 目录 ----------
+// ---------- Directories ----------
 
 func TestDirs(t *testing.T) {
 	dir := withRoot(t)
@@ -242,7 +242,7 @@ func TestDirs(t *testing.T) {
 	}
 }
 
-// ---------- resolve 防目录穿越 ----------
+// ---------- resolve path-traversal guards ----------
 
 func TestResolveTraversalBlocked(t *testing.T) {
 	dir := withRoot(t)
@@ -259,7 +259,7 @@ func TestResolveTraversalBlocked(t *testing.T) {
 	if err != nil || abs != filepath.Join(dir, "a/b.txt") {
 		t.Fatalf("resolve(\"a/b.txt\") = %q, %v", abs, err)
 	}
-	// 绝对路径被归一化为相对 root 的路径（设计行为），不得逃逸出 root
+	// Absolute paths are normalized to root-relative paths (by design) and must not escape root
 	abs, err = resolve("/etc/passwd")
 	if err != nil || abs != filepath.Join(dir, "etc/passwd") {
 		t.Fatalf("resolve(\"/etc/passwd\") = %q, %v; want root 内路径 %q", abs, err, filepath.Join(dir, "etc/passwd"))
@@ -268,7 +268,7 @@ func TestResolveTraversalBlocked(t *testing.T) {
 
 // ---------- Git ----------
 
-// initGitRepo 在 dir 中初始化一个 git 仓库（供 status 等接口测试）。
+// initGitRepo initializes a git repo in dir (for status & co. endpoint tests).
 func initGitRepo(t *testing.T, dir string) {
 	t.Helper()
 	cmd := exec.Command("git", "-C", dir, "init", "-q")
@@ -281,7 +281,7 @@ func TestGitStatusInRepo(t *testing.T) {
 	dir := withRoot(t)
 	initGitRepo(t, dir)
 
-	// 初始应 clean
+	// Should start clean
 	rec := doReq(t, http.MethodGet, "/api/git/status", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("状态码 = %d, want 200", rec.Code)
@@ -297,7 +297,7 @@ func TestGitStatusInRepo(t *testing.T) {
 		t.Fatalf("新仓库应 clean=true files=[] isRepo=true: %+v", out)
 	}
 
-	// 新增文件后应出现 ??（未跟踪）状态
+	// After creating a file, it should show as ?? (untracked)
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestGitStatusInRepo(t *testing.T) {
 }
 
 func TestGitStatusNoRepo(t *testing.T) {
-	// 非 git 目录：不得把 git stderr 文本解析成伪文件条目，应返回 isRepo=false 与空列表
+	// Non-git directory: must not parse git stderr as pseudo file entries; return isRepo=false and an empty list
 	withRoot(t)
 	rec := doReq(t, http.MethodGet, "/api/git/status", "")
 	if rec.Code != http.StatusOK {
@@ -334,7 +334,7 @@ func TestGitStatusNoRepo(t *testing.T) {
 }
 
 func TestGitLogNoRepo(t *testing.T) {
-	// 非 git 目录：log 应返回空提交列表与 isRepo=false
+	// Non-git directory: log should return an empty commit list and isRepo=false
 	withRoot(t)
 	rec := doReq(t, http.MethodGet, "/api/git/log", "")
 	if rec.Code != http.StatusOK {
@@ -363,7 +363,7 @@ func TestParseBranch(t *testing.T) {
 	}
 }
 
-// ---------- 工具函数 ----------
+// ---------- Helpers ----------
 
 func TestIsBinary(t *testing.T) {
 	if !isBinary([]byte{0x00, 0x01}) {
@@ -388,7 +388,7 @@ func TestApiNotFound(t *testing.T) {
 	}
 }
 
-// ---------- SPA 托管 ----------
+// ---------- SPA hosting ----------
 
 func TestServeSPANotBuilt(t *testing.T) {
 	oldDist := distPath

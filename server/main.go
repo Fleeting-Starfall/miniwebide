@@ -1,5 +1,5 @@
-// Lumen 本地后端：用标准库起一个 HTTP server，托管前端静态文件并提供文件读写 API。
-// 浏览器（任意内核）连 http://localhost:<port> 即可直接读写本机目录，实现多浏览器通用。
+// Lumen local backend: a standard-library HTTP server that hosts the frontend static files and provides file read/write APIs.
+// Any browser can read/write local directories by connecting to http://localhost:<port>, making the tool work across browsers.
 package main
 
 import (
@@ -24,15 +24,15 @@ import (
 )
 
 const version = "0.1.0"
-const maxFileSize = 5 * 1024 * 1024 // 单文件 5MB，与前端限制保持一致
+const maxFileSize = 5 * 1024 * 1024 // per-file 5MB, matching the frontend limit
 
 var (
 	rootFlag string
 	portFlag string
 	distFlag string
 
-	root     string // 工作区根目录绝对路径
-	rootReal string // root 解析符号链接后的规范路径（macOS /tmp -> /private/tmp 等）
+	root     string // absolute path of the workspace root
+	rootReal string // canonical path of root after symlink resolution (macOS /tmp -> /private/tmp, etc.)
 	rootName string
 	distPath string
 )
@@ -43,11 +43,11 @@ type dirEntry struct {
 	Kind string `json:"kind"` // "file" | "directory"
 }
 
-// dirNode 是「打开文件夹」对话框浏览用的目录节点。
+// dirNode is a directory node used by the "open folder" dialog for browsing.
 type dirNode struct {
 	Name        string `json:"name"`
 	Path        string `json:"path"`
-	HasChildren bool   `json:"hasChildren"` // 是否含子目录，用于前端显示展开箭头
+	HasChildren bool   `json:"hasChildren"` // whether the dir contains children (drives the expand arrow in the UI)
 }
 
 type fileModel struct {
@@ -60,7 +60,7 @@ type fileModel struct {
 }
 
 func main() {
-	flag.StringVar(&rootFlag, "root", "", "工作区根目录绝对路径（不设则在网页里填）")
+	flag.StringVar(&rootFlag, "root", "", "absolute path of the workspace root（不设则在网页里填）")
 	flag.StringVar(&portFlag, "port", "5678", "监听端口")
 	flag.StringVar(&distFlag, "dist", "../dist", "前端静态文件目录（npm run build 的产物）")
 	flag.Parse()
@@ -85,7 +85,7 @@ func main() {
 	}
 }
 
-// ---------- 工作目录管理 ----------
+// ---------- Workspace root management ----------
 
 func configPath() string {
 	home, _ := os.UserHomeDir()
@@ -117,7 +117,7 @@ func setRoot(p string) {
 		return
 	}
 	root = abs
-	// 解析符号链接得到规范路径，便于与调试器（dlv）返回的真实文件路径对齐。
+	// Resolve symlinks to a canonical path so it lines up with the real paths returned by the debugger (dlv).
 	if real, rerr := filepath.EvalSymlinks(abs); rerr == nil {
 		rootReal = real
 	} else {
@@ -126,7 +126,7 @@ func setRoot(p string) {
 	rootName = info.Name()
 }
 
-// resolve 把前端传来的相对路径解析成本机绝对路径，并防目录穿越。
+// resolve converts a frontend-relative path to a local absolute path and guards against directory traversal.
 func resolve(rel string) (string, error) {
 	if root == "" {
 		return "", errors.New("尚未设置工作目录，请先 POST /api/root")
@@ -139,7 +139,7 @@ func resolve(rel string) (string, error) {
 	return abs, nil
 }
 
-// ---------- 路由 ----------
+// ---------- Routing ----------
 
 func rootHandler(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api") {
@@ -254,7 +254,7 @@ func handleSetRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	root = abs
 	rootName = info.Name()
-	// 持久化到 ~/.lumen/root.json，刷新页面后无需重填
+	// Persisted to ~/.lumen/root.json so it survives page reloads
 	_ = os.MkdirAll(filepath.Dir(configPath()), 0o755)
 	if b, err := json.Marshal(map[string]string{"root": root}); err == nil {
 		_ = os.WriteFile(configPath(), b, 0o644)
@@ -299,12 +299,12 @@ func handleTree(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// handleDirs 供「打开文件夹」对话框逐级浏览本机目录（不依赖 root，因为此时尚未选定工作目录）。
-// 返回当前目录（base）的直接子目录列表，以及上一级目录（parent）用于「返回」导航。
+// handleDirs lets the "open folder" dialog browse local directories level by level (no root needed, since none is chosen yet).
+// Returns the immediate subdirectories of base plus the parent directory (for "back" navigation).
 func handleDirs(w http.ResponseWriter, r *http.Request) {
 	base := r.URL.Query().Get("path")
 	if base == "" {
-		// 未指定起点时给一个安全默认：当前进程的工作目录（通常是项目根）
+		// Safe default when no start point is given: the process working directory (usually the project root)
 		if wd, err := os.Getwd(); err == nil {
 			base = wd
 		} else {
@@ -350,7 +350,7 @@ func handleDirs(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// dirHasSubdirs 判断目录是否含子目录（只读一层，上限 300 个以免卡顿）。
+// dirHasSubdirs checks whether a directory has subdirectories (reads one level, capped at 300 to avoid lag).
 func dirHasSubdirs(p string) bool {
 	entries, err := os.ReadDir(p)
 	if err != nil {
@@ -427,7 +427,7 @@ func handleFileWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	// 先写临时文件再原子 rename，避免写失败把原文件截成空/损坏。
+	// Write a temp file first, then atomically rename, so a failed write cannot truncate/corrupt the original.
 	tmp := abs + ".lumen.tmp"
 	if err := os.WriteFile(tmp, body, 0o644); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -549,7 +549,7 @@ func handleFileSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"files": results})
 }
 
-// ---------- 静态文件（SPA fallback） ----------
+// ---------- Static files (SPA fallback) ----------
 
 func serveSPA(w http.ResponseWriter, r *http.Request) {
 	if distPath == "" {
@@ -569,7 +569,7 @@ func serveSPA(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, candidate)
 		return
 	}
-	// 找不到具体文件时回退到 index.html（前端路由用 history 模式）
+	// Fall back to index.html when no concrete file matches (frontend routing uses history mode)
 	idx := filepath.Join(distPath, "index.html")
 	if _, err := os.Stat(idx); err == nil {
 		http.ServeFile(w, r, idx)
@@ -578,7 +578,7 @@ func serveSPA(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "前端未构建，请先 npm run build", http.StatusInternalServerError)
 }
 
-// ---------- 工具 ----------
+// ---------- Utilities ----------
 
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -611,11 +611,11 @@ func isBinary(b []byte) bool {
 	return false
 }
 
-// ---------- Git（调用系统 git，作用于当前工作目录 root） ----------
+// ---------- Git (invokes system git against the workspace root) ----------
 
 type gitFile struct {
 	Path   string `json:"path"`
-	Status string `json:"status"` // 如 M / A / D / ? / U
+	Status string `json:"status"` // e.g. M / A / D / ? / U
 }
 
 type gitCommit struct {
@@ -645,7 +645,7 @@ func parseBranch(line string) string {
 func handleGitStatus(w http.ResponseWriter, _ *http.Request) {
 	out, err := gitRun("status", "--porcelain", "-b")
 	if err != nil {
-		// 非 git 仓库（或 git 不可用）：stderr 是给人看的报错文本，不能当作条目解析
+		// Not a git repo (or git unavailable): stderr is human-readable error text and must not be parsed as entries
 		writeJSON(w, map[string]any{"branch": "", "files": []gitFile{}, "clean": true, "isRepo": false})
 		return
 	}
@@ -714,13 +714,13 @@ func handleGitLog(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"commits": commits, "isRepo": true})
 }
 
-// handleGitBranch 返回当前分支与全部分支列表。非 git 仓库或出错时返回空结构，不报 500。
+// handleGitBranch returns the current branch and the full branch list. Non-git repos or errors return empty data without 500.
 func handleGitBranch(w http.ResponseWriter, _ *http.Request) {
 	current := ""
 	if out, err := gitRun("symbolic-ref", "--short", "HEAD"); err == nil {
 		current = strings.TrimSpace(out)
 	} else if out2, err2 := gitRun("rev-parse", "--short", "HEAD"); err2 == nil {
-		// detached HEAD 场景：给出简短 commit 标识
+		// detached HEAD: show a short commit id instead
 		current = "detached@" + strings.TrimSpace(out2)
 	}
 
@@ -737,7 +737,7 @@ func handleGitBranch(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{"current": current, "branches": branches})
 }
 
-// handleGitBranchCreate 新建并切换到分支（checkout 为真或分支已存在则直接切换）。
+// handleGitBranchCreate creates and switches to a branch (or switches directly when checkout is true or the branch exists).
 func handleGitBranchCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name    string `json:"name"`
@@ -749,16 +749,16 @@ func handleGitBranchCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(body.Name)
 
-	// 分支是否已存在
+	// Whether the branch already exists
 	_, exists := gitRun("rev-parse", "--verify", "refs/heads/"+name)
 
 	var out string
 	var err error
 	if body.Checkout || exists == nil {
-		// 切换已有分支
+		// Switch to an existing branch
 		out, err = gitRun("checkout", name)
 	} else {
-		// 新建并切换
+		// Create and switch
 		out, err = gitRun("checkout", "-b", name)
 	}
 	if err != nil {
@@ -768,8 +768,8 @@ func handleGitBranchCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// handleGitDiff 返回某文件相对 working tree 的未暂存 diff；新建未跟踪文件回退到 --no-index。
-// path 参数必须落在 root 之内，否则 400。
+// handleGitDiff returns the unstaged diff of a file against the working tree; untracked files fall back to --no-index.
+// The path parameter must stay inside root, otherwise 400.
 func handleGitDiff(w http.ResponseWriter, r *http.Request) {
 	rel := r.URL.Query().Get("path")
 	abs, err := resolve(rel)
@@ -779,7 +779,7 @@ func handleGitDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	out, _ := gitRun("diff", "--", rel)
 	if strings.TrimSpace(out) == "" {
-		// 未跟踪的新文件：用 --no-index 与 /dev/null 比较，给出内容新增视图
+		// Untracked new file: compare against /dev/null with --no-index to show an added-content view
 		if info, statErr := os.Stat(abs); statErr == nil && !info.IsDir() {
 			if noIdx, noErr := gitRun("diff", "--no-index", "--", "/dev/null", abs); noErr == nil {
 				out = noIdx
@@ -789,7 +789,7 @@ func handleGitDiff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"path": rel, "text": out})
 }
 
-// handleGitStage 暂存或取消暂存单个文件。path 必须落在 root 之内，否则 400。
+// handleGitStage stages or unstages a single file. path must stay inside root, otherwise 400.
 func handleGitStage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Path   string `json:"path"`
@@ -820,7 +820,7 @@ func handleGitStage(w http.ResponseWriter, r *http.Request) {
 
 var (
 	termMu   sync.Mutex
-	termOut  chan string // 当前 SSE 会话的输出通道；nil 表示无连接
+	termOut  chan string // output channel of the current SSE session; nil means no connection
 	termOpen bool
 )
 
@@ -836,9 +836,9 @@ func termBroadcast(line string) {
 	}
 }
 
-// termShell 是一个持久化交互 shell：一次启动，跨多条命令保留工作目录与环境变量。
-// 用标准库 sh 从 stdin 管道读取（非 TTY，不打印多余提示符），stdout/stderr 合并后经 SSE 广播。
-// 相比每条命令起一个 `sh -c`，这样 `cd`、管道、环境变量才能跨命令生效。
+// termShell is a persistent interactive shell: started once, it preserves the working directory and env vars across commands.
+// Run a standard-library sh reading from a stdin pipe (non-TTY, no extra prompt), merging stdout/stderr and broadcasting over SSE.
+// Unlike spawning `sh -c` per command, this keeps cd, pipes and env vars effective across commands.
 type termShell struct {
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
@@ -870,7 +870,7 @@ func startShell() {
 		cancel()
 		return
 	}
-	c.Stderr = c.Stdout // 合并 stderr 到同一流
+	c.Stderr = c.Stdout // merge stderr into the same stream
 	if err := c.Start(); err != nil {
 		cancel()
 		return
@@ -991,7 +991,7 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true})
 		return
 	}
-	// 写入持久化 shell 的 stdin；shell 顺序执行，cd/管道/环境变量跨命令保留。
+	// Write to the persistent shell's stdin; the shell executes sequentially, preserving cd/pipes/env across commands.
 	if _, err := io.WriteString(shell.stdin, cmd+"\n"); err != nil {
 		termBroadcast("写入终端失败: " + err.Error())
 	}
@@ -999,7 +999,7 @@ func handleTermInput(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// ---------- AI 侧栏：把对话流式代理到兼容 OpenAI 的 Chat Completions 接口 ----------
+// ---------- AI sidebar: streams chat to an OpenAI-compatible Chat Completions endpoint ----------
 
 func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	var body struct {

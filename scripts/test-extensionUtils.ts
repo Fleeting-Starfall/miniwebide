@@ -1,4 +1,4 @@
-// 阶段13 纯函数逻辑实测（node --experimental-strip-types）
+// Pure-function logic verification (node --experimental-strip-types)
 import {
   base64ToUtf8,
   duplicateText,
@@ -24,7 +24,7 @@ eq("sortLines 基本", sortLines("banana\napple\ncherry"), "apple\nbanana\ncherr
 eq("sortLines 已排序不变", sortLines("a\nb\nc"), "a\nb\nc");
 eq("sortLines 中文", sortLines("张\n李\n王"), "张\n李\n王");
 
-// base64 (含中文 UTF-8 安全)
+// base64 (UTF-8 safe with Chinese text)
 eq("utf8 base64 英文", utf8ToBase64("hello"), "aGVsbG8=");
 eq("base64 往返 中文", base64ToUtf8(utf8ToBase64("你好世界🌍")), "你好世界🌍");
 eq("base64 往返 多行", base64ToUtf8(utf8ToBase64("line1\nline2")), "line1\nline2");

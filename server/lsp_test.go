@@ -31,7 +31,7 @@ func TestNormalizeParamsKeepsObject(t *testing.T) {
 }
 
 func TestNormalizeParamsArrayKeptAsIs(t *testing.T) {
-	// 数组形式的 params 原样返回（不强制改对象）
+	// Array-form params are returned as-is (not forced into an object)
 	raw := json.RawMessage(`[1,2,3]`)
 	got := normalizeParams(raw)
 	if _, ok := got.(json.RawMessage); !ok {
@@ -42,7 +42,7 @@ func TestNormalizeParamsArrayKeptAsIs(t *testing.T) {
 // ---------- normalizePath ----------
 
 func TestNormalizePathMissingFile(t *testing.T) {
-	// 不存在的路径应原样返回（EvalSymlinks 失败走 fallback）
+	// Non-existent paths should be returned as-is (fallback when EvalSymlinks fails)
 	p := filepath.Join(t.TempDir(), "no-such-file.txt")
 	if got := normalizePath(p); got != p {
 		t.Fatalf("normalizePath(%q) = %q, want 原样返回", p, got)
@@ -50,7 +50,7 @@ func TestNormalizePathMissingFile(t *testing.T) {
 }
 
 func TestNormalizePathExistingFile(t *testing.T) {
-	// 已存在文件应解析为真实路径（与自身一致）
+	// Existing files resolve to their real path (identical to themselves)
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.txt")
 	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {

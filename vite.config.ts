@@ -34,11 +34,11 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      // 开发期把 /api 转发到本地 Go 后端，避免跨域
+      // In dev, forward /api to the local Go backend to avoid CORS.
       '/api': {
         target: 'http://localhost:5678',
         changeOrigin: true,
-        // 让 SSE（集成终端 /api/term）实时流式，不被代理缓冲
+        // Keep SSE (integrated terminal /api/term) streaming in real time; don't let the proxy buffer it.
         configure: (proxy) => {
           proxy.on('proxyRes', (proxyRes) => {
             proxyRes.headers['cache-control'] = 'no-cache, no-transform'

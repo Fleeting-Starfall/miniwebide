@@ -1,4 +1,4 @@
-// 阶段20 快捷键格式化逻辑（与 KeybindingsPanel.formatKey 同义）
+// Keybinding formatting logic (mirrors KeybindingsPanel.formatKey)
 const map: Record<string, string> = {
   Mod: "⌘",
   Shift: "⇧",

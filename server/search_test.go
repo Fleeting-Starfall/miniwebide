@@ -11,10 +11,10 @@ import (
 	"testing"
 )
 
-// ---------- 搜索条件编译 ----------
+// ---------- Search-term compilation ----------
 
 func TestCompileSearchRe(t *testing.T) {
-	// 字面量模式：元字符应被转义
+	// Literal mode: metacharacters must be escaped
 	re, err := compileSearchRe("a.b", false, false)
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestCompileSearchRe(t *testing.T) {
 		t.Fatal("字面量 a.b 不应把点当通配符匹配 'axb'")
 	}
 
-	// 正则模式：点当作通配符
+	// Regex mode: dot acts as a wildcard
 	re, err = compileSearchRe("a.b", true, false)
 	if err != nil {
 		t.Fatal(err)
@@ -35,23 +35,23 @@ func TestCompileSearchRe(t *testing.T) {
 		t.Fatal("正则 a.b 应匹配 'axb'")
 	}
 
-	// 大小写不敏感默认开启
+	// Case-insensitive is enabled by default
 	re, _ = compileSearchRe("hello", false, false)
 	if !re.MatchString("HELLO") {
 		t.Fatal("默认应大小写不敏感")
 	}
 	re, _ = compileSearchRe("hello", false, true)
 	if re.MatchString("HELLO") {
-		t.Fatal("case=true 时应大小写敏感")
+		t.Fatal("case=true 时应Case-sensitive")
 	}
 
-	// 非法正则报错
+	// Invalid regex returns an error
 	if _, err := compileSearchRe("(", true, false); err == nil {
 		t.Fatal("非法正则应返回错误")
 	}
 }
 
-// ---------- 行匹配 ----------
+// ---------- Line matching ----------
 
 func TestFindLineMatchesLiteral(t *testing.T) {
 	content := "foo bar\nbar baz\nend"
@@ -89,7 +89,7 @@ func TestFindLineMatchesRegex(t *testing.T) {
 	}
 }
 
-// ---------- 全文搜索 handler ----------
+// ---------- Full-text search handler ----------
 
 func TestContentSearchBasic(t *testing.T) {
 	dir := withRoot(t)
@@ -141,7 +141,7 @@ func TestContentSearchCaseAndRegex(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 大小写敏感
+	// Case-sensitive
 	rec := doReq(t, http.MethodGet, "/api/search/content?q=hello&case=1", "")
 	var out struct {
 		Files []searchFileResult `json:"files"`
@@ -152,14 +152,14 @@ func TestContentSearchCaseAndRegex(t *testing.T) {
 		t.Fatalf("case=1 时 total = %d, want 1", out.Total)
 	}
 
-	// 正则（q 含正则元字符，需 URL 编码避免 + 被解析为空格）
+	// Regex (q contains regex metacharacters; URL-encode so "+" is not parsed as a space)
 	rec = doReq(t, http.MethodGet, "/api/search/content?q="+url.QueryEscape("he[lL]+o")+"&regex=1", "")
 	decodeJSON(t, rec, &out)
 	if out.Total != 3 {
 		t.Fatalf("regex 匹配 total = %d, want 3", out.Total)
 	}
 
-	// 非法正则返回 400
+	// Invalid regex returns 400
 	rec = doReq(t, http.MethodGet, "/api/search/content?q=(&regex=1", "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("非法正则应返回 400, got %d", rec.Code)
@@ -190,7 +190,7 @@ func TestContentSearchNoRoot(t *testing.T) {
 	}
 }
 
-// ---------- 批量替换 handler ----------
+// ---------- Batch replace handler ----------
 
 func TestContentReplaceDryRun(t *testing.T) {
 	dir := withRoot(t)
@@ -216,7 +216,7 @@ func TestContentReplaceDryRun(t *testing.T) {
 	if len(out.Files) != 1 || out.Files[0] != "a.txt" {
 		t.Fatalf("changed 列表不符: %+v", out.Files)
 	}
-	// dryRun 不应落盘
+	// dryRun must not write
 	b, err := os.ReadFile(filepath.Join(dir, "a.txt"))
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestContentReplaceInvalidBody(t *testing.T) {
 	}
 }
 
-// ---------- 文件名搜索 handler ----------
+// ---------- File-name search handler ----------
 
 func TestFileSearchByName(t *testing.T) {
 	dir := withRoot(t)
@@ -307,7 +307,7 @@ func TestFileSearchByName(t *testing.T) {
 		t.Fatalf("不应命中被忽略目录: %+v", paths)
 	}
 
-	// 空 q 返回全部（最多 300）
+	// Empty q returns everything (max 300)
 	rec = doReq(t, http.MethodGet, "/api/search/files?q=", "")
 	decodeJSON(t, rec, &out)
 	if len(out.Files) < 3 {
@@ -315,7 +315,7 @@ func TestFileSearchByName(t *testing.T) {
 	}
 }
 
-// ---------- 忽略目录辅助 ----------
+// ---------- Ignore-dir helper ----------
 
 func TestSearchIgnoreDirs(t *testing.T) {
 	for _, d := range []string{"node_modules", ".git", "dist", "build", ".next", "vendor", "target"} {
@@ -325,7 +325,7 @@ func TestSearchIgnoreDirs(t *testing.T) {
 	}
 }
 
-// ---------- 正则辅助编译验证 ----------
+// ---------- Regex helper compilation checks ----------
 
 func TestFindLineMatchesNoOverlap(t *testing.T) {
 	content := "aaaa"
@@ -339,7 +339,7 @@ func TestFindLineMatchesNoOverlap(t *testing.T) {
 	}
 }
 
-// 额外确保 JSON 输出字段与前端约定一致
+// Also verify JSON output fields match the frontend contract
 func TestSearchFileResultJSON(t *testing.T) {
 	r := searchFileResult{Path: "a.txt", Name: "a.txt", Matches: []searchMatch{{Line: 1, Col: 2, Len: 3, Text: "abc"}}}
 	b, err := json.Marshal(r)
@@ -355,5 +355,5 @@ func TestSearchFileResultJSON(t *testing.T) {
 			t.Fatalf("JSON 缺少字段 %q: %s", k, string(b))
 		}
 	}
-	_ = strings.TrimSpace // 避免误用
+	_ = strings.TrimSpace // avoid accidental use
 }
