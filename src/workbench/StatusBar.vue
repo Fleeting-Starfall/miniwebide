@@ -43,10 +43,13 @@ import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
 const settings = useSettingsStore().settings;
-const problems = useProblemsStore().problems;
+// Keep the store reference: Pinia unwraps setup-store refs on access, so taking
+// `const problems = useProblemsStore().problems` would snapshot the array and the
+// counts below would never recompute when new problems arrive.
+const problemsStore = useProblemsStore();
 
-const errors = computed(() => problems.filter((p) => p.severity === "error").length);
-const warnings = computed(() => problems.filter((p) => p.severity === "warning").length);
+const errors = computed(() => problemsStore.problems.filter((p) => p.severity === "error").length);
+const warnings = computed(() => problemsStore.problems.filter((p) => p.severity === "warning").length);
 const branch = computed(() => git.branch);
 const iconErr = "✕";
 const iconWarn = "!";
