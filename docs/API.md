@@ -70,7 +70,7 @@
 创建空文件（自动创建父目录）。
 
 ### `DELETE /api/file?path=<rel>`
-递归删除文件/目录（`os.RemoveAll`，永久删除，不走回收站）。
+递归删除文件/目录。macOS 上先移入用户回收站（`~/.Trash`，Finder 同款命名去重、跨卷自动复制兜底），可从回收站还原；其他平台为永久删除（`os.RemoveAll`）。
 
 ### `POST /api/rename`
 重命名/移动。

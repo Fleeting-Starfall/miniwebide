@@ -8,7 +8,7 @@ import {
   renamePath,
   refreshDir,
 } from "@/services/fileService";
-import { closeTab } from "@/services/editorService";
+import { closeTab, openPath, tabs } from "@/services/editorService";
 import { t } from "@/i18n";
 
 type MenuState = { entry: DirEntry; x: number; y: number } | null;
@@ -64,6 +64,9 @@ export function beginCreate(parent: string, kind: "file" | "directory"): void {
   tree.menu = null;
   tree.renaming = null;
   tree.creating = { parent, kind };
+  // The inline input is rendered by the FileTree node whose path equals `parent`;
+  // ensure that directory is expanded so the input is actually visible.
+  if (parent && !expanded.has(parent)) expanded.add(parent);
 }
 
 export function cancelCreate(): void {
@@ -107,7 +110,14 @@ export async function commitRename(): Promise<void> {
   const to = parent ? `${parent}/${trimmed}` : trimmed;
   try {
     await renamePath(r.path, to);
-    closeTab(r.path);
+    // If the renamed file was open in the editor, replace the stale tab with
+    // the new path instead of just closing it (matches common IDE behavior).
+    if (tabs.value.some((t) => t.path === r.path)) {
+      closeTab(r.path);
+      await openPath(to);
+    } else {
+      closeTab(r.path);
+    }
   } catch (e) {
     files.error = e instanceof Error ? e.message : String(e);
   }

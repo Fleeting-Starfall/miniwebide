@@ -83,7 +83,7 @@ Lumen 是「浏览器客户端 + 本机桥接」架构的 IDE：前端是 Vue 3 
 ### 文件树与交互
 
 - `contrib/explorer/FileTree.vue` 递归渲染；展开状态由 `stores/treeInteractions.ts` 的共享 `expanded` Set 维护，`revealPath` 可跨层级展开祖先。
-- 新建/重命名/删除成功后刷新父目录 `listing`；重命名会同步关闭旧路径的编辑器标签。
+- 新建/重命名/删除成功后刷新父目录 `listing`；重命名会同步关闭旧路径的编辑器标签，若文件处于打开状态则改为用新路径重新打开该标签；删除在 macOS 走回收站语义（`server` 的 `deletePath`），其他平台直接 `RemoveAll`。
 
 ### LSP 桥接
 

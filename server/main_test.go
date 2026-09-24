@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -176,6 +177,9 @@ func TestFileGetTooLarge(t *testing.T) {
 
 func TestMkdirTouchDelete(t *testing.T) {
 	dir := withRoot(t)
+	// Do not send the fixture to the real Trash during tests.
+	trashEnabled = false
+	defer func() { trashEnabled = runtime.GOOS == "darwin" }()
 	rec := doReq(t, http.MethodPost, "/api/mkdir?path=d/e", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("mkdir 状态码 = %d, want 200", rec.Code)
@@ -449,5 +453,52 @@ func TestServeSPANotBuilt(t *testing.T) {
 	serveSPA(rec, req)
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("dist 未构建应返回 500, got %d", rec.Code)
+	}
+}
+
+func TestUniqueTrashNameSuffix(t *testing.T) {
+	trash := t.TempDir()
+	if err := os.WriteFile(filepath.Join(trash, "a.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(trash, "a (1).txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := uniqueTrashName(trash, "a.txt")
+	want := filepath.Join(trash, "a (2).txt")
+	if got != want {
+		t.Fatalf("uniqueTrashName = %q, want %q", got, want)
+	}
+	// A fresh name with no collision is returned unchanged.
+	got = uniqueTrashName(trash, "b.txt")
+	want = filepath.Join(trash, "b.txt")
+	if got != want {
+		t.Fatalf("uniqueTrashName = %q, want %q", got, want)
+	}
+}
+
+func TestCopyAllPreservesTree(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "src")
+	dst := filepath.Join(t.TempDir(), "dst")
+	if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "root.txt"), []byte("r"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "sub", "nested.txt"), []byte("n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("root.txt", filepath.Join(src, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyAll(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dst, "sub", "nested.txt")); err != nil || string(got) != "n" {
+		t.Fatalf("nested file copy failed: %v %q", err, got)
+	}
+	if link, err := os.Readlink(filepath.Join(dst, "link")); err != nil || link != "root.txt" {
+		t.Fatalf("symlink copy failed: %v %q", err, link)
 	}
 }

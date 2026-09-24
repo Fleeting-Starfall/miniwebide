@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -32,6 +33,10 @@ var (
 	rootFlag string
 	portFlag string
 	distFlag string
+
+	// trashEnabled gates the macOS Trash behavior in deletePath. Tests disable
+	// it so deleting fixtures does not pollute the user's real Trash.
+	trashEnabled = runtime.GOOS == "darwin"
 
 	rootMu   sync.RWMutex // guards root / rootReal / rootName (set from the web UI while other handlers read them)
 	root     string       // absolute path of the workspace root
@@ -540,11 +545,96 @@ func handleDelete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := os.RemoveAll(abs); err != nil {
+	if err := deletePath(abs); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// deletePath removes a file or directory. On macOS the item is moved to the
+// user's Trash (~/.Trash) instead of being permanently deleted, so accidental
+// deletions can be undone from the Finder; other platforms fall back to a
+// plain RemoveAll. Items already inside Trash are purged directly to avoid
+// needless re-moves.
+func deletePath(abs string) error {
+	if runtime.GOOS == "darwin" && trashEnabled {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			trash := filepath.Join(home, ".Trash")
+			if abs == trash || strings.HasPrefix(abs, trash+string(filepath.Separator)) {
+				return os.RemoveAll(abs)
+			}
+			dst := uniqueTrashName(trash, filepath.Base(abs))
+			if err := os.Rename(abs, dst); err == nil {
+				return nil
+			}
+			// Rename can fail across volumes (EXDEV) or when Trash is on a
+			// different filesystem; fall back to copy-then-remove.
+			if err := copyAll(abs, dst); err != nil {
+				return err
+			}
+			return os.RemoveAll(abs)
+		}
+	}
+	return os.RemoveAll(abs)
+}
+
+// uniqueTrashName returns a Trash destination that does not collide with an
+// existing item, mirroring Finder's "(1)", "(2)" suffix scheme.
+func uniqueTrashName(trash, base string) string {
+	dst := filepath.Join(trash, base)
+	if _, err := os.Lstat(dst); os.IsNotExist(err) {
+		return dst
+	}
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	for i := 1; ; i++ {
+		candidate := filepath.Join(trash, fmt.Sprintf("%s (%d)%s", stem, i, ext))
+		if _, err := os.Lstat(candidate); os.IsNotExist(err) {
+			return candidate
+		}
+	}
+}
+
+// copyAll recursively copies src into dst (regular files and symlinks),
+// preserving directory structure. Used as a cross-volume fallback for
+// moving items into Trash.
+func copyAll(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		return out.Close()
+	})
 }
 
 func handleRename(w http.ResponseWriter, r *http.Request) {
@@ -1357,7 +1447,19 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 		// The model is planning tool calls: open the stream and report progress.
 		beginSSE()
 		sendEvent("progress", map[string]any{"stage": "thinking"})
-		for _, tcAny := range tcList {
+		type toolResult struct {
+			id   string
+			name string
+			args map[string]any
+			ok   bool
+			note string
+		}
+		results := make([]toolResult, len(tcList))
+		// Tool calls within one round are typically independent (the model is
+		// trained to batch reads/writes), so run them concurrently to cut latency;
+		// results are replayed in the original order to keep traces stable.
+		var wg sync.WaitGroup
+		for i, tcAny := range tcList {
 			tc, _ := tcAny.(map[string]any)
 			id, _ := tc["id"].(string)
 			fn, _ := tc["function"].(map[string]any)
@@ -1366,9 +1468,18 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 			var argMap map[string]any
 			_ = json.Unmarshal([]byte(rawArgs), &argMap)
 			sendEvent("progress", map[string]any{"stage": "tool", "name": name, "path": argMap["path"], "query": argMap["query"]})
-			note, terr := runAITool(name, []byte(rawArgs))
-			sendEvent("tool", aiToolEvent{ID: id, Name: name, Args: argMap, OK: terr == nil, Note: note})
-			messages = append(messages, map[string]any{"role": "tool", "tool_call_id": id, "content": note})
+			wg.Add(1)
+			go func(i int, id, name, raw string, argMap map[string]any) {
+				defer wg.Done()
+				note, terr := runAITool(name, []byte(raw))
+				results[i] = toolResult{id: id, name: name, args: argMap, ok: terr == nil, note: note}
+			}(i, id, name, rawArgs, argMap)
+		}
+		wg.Wait()
+		for i := range results {
+			res := &results[i]
+			sendEvent("tool", aiToolEvent{ID: res.id, Name: res.name, Args: res.args, OK: res.ok, Note: res.note})
+			messages = append(messages, map[string]any{"role": "tool", "tool_call_id": res.id, "content": res.note})
 		}
 	}
 
