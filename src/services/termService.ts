@@ -8,6 +8,15 @@ export const termLines = ref<string[]>([]);
 export const termConnected = ref(false);
 export const termBusy = ref(false);
 
+// Cap buffered output so a long-running command cannot grow the DOM unboundedly.
+const MAX_TERM_LINES = 2000;
+
+function appendTermLine(line: string): void {
+  termLines.value.push(line);
+  const overflow = termLines.value.length - MAX_TERM_LINES;
+  if (overflow > 0) termLines.value.splice(0, overflow);
+}
+
 let es: EventSource | null = null;
 
 export function connectTerm(): void {
@@ -17,7 +26,7 @@ export function connectTerm(): void {
     termConnected.value = true;
   };
   es.onmessage = (e: MessageEvent) => {
-    termLines.value.push(e.data);
+    appendTermLine(e.data);
     termConnected.value = true;
   };
   es.onerror = () => {
@@ -45,7 +54,7 @@ export async function sendTerm(cmd: string): Promise<void> {
       body: JSON.stringify({ cmd: text }),
     });
   } catch {
-    termLines.value.push(t("terminal.networkError"));
+    appendTermLine(t("terminal.networkError"));
   } finally {
     // The backend only sends a blank line after the command finishes; release conservatively here
     setTimeout(() => {

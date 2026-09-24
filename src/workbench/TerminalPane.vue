@@ -18,6 +18,8 @@
         placeholder="{{ t('terminal.placeholder') }}"
         @keydown.up.prevent="historyPrev"
         @keydown.down.prevent="historyNext"
+        @keydown.ctrl.l.prevent="clearTerm"
+        @keydown.meta.k.prevent="clearTerm"
       />
       <button type="button" class="clear" :title="t('terminal.clear')" @click="clearTerm">{{ t("terminal.clear") }}</button>
     </form>
@@ -31,13 +33,42 @@ import { clearTerm, connectTerm, disconnectTerm, sendTerm, termConnected, termLi
 
 const cmd = ref("");
 const out = ref<HTMLElement | null>(null);
+// Command history is persisted to localStorage so it survives page reloads.
+const HISTORY_KEY = "lumen.term.history.v1";
+const MAX_HISTORY = 100;
 const history = ref<string[]>([]);
 const histIdx = ref(-1);
+
+function loadHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string").slice(-MAX_HISTORY) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(): void {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history.value.slice(-MAX_HISTORY)));
+  } catch {
+    /* storage may be unavailable (private mode / quota) */
+  }
+}
 
 function run() {
   const text = cmd.value;
   if (!text.trim()) return;
-  history.value.push(text);
+  // Skip consecutive duplicates, common terminal convention.
+  if (history.value[history.value.length - 1] !== text) {
+    history.value.push(text);
+    if (history.value.length > MAX_HISTORY) {
+      history.value.splice(0, history.value.length - MAX_HISTORY);
+    }
+    saveHistory();
+  }
   histIdx.value = history.value.length;
   void sendTerm(text);
   cmd.value = "";
@@ -68,6 +99,8 @@ watch(
 );
 
 onMounted(() => {
+  history.value = loadHistory();
+  histIdx.value = history.value.length;
   connectTerm();
 });
 

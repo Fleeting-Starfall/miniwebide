@@ -1,5 +1,20 @@
 <template>
-  <div ref="host" class="monaco-host" />
+  <div ref="host" class="monaco-host" @contextmenu.prevent="onCtx" />
+  <div v-if="ctx.show" class="ctx-backdrop" @click="hideCtx" @contextmenu.prevent="hideCtx" />
+  <div v-if="ctx.show" class="ctx-menu" :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
+    <button type="button" class="ctx-item" @click="run('editor.action.clipboardCutAction')">{{ t("editor.cut") }}</button>
+    <button type="button" class="ctx-item" @click="run('editor.action.clipboardCopyAction')">{{ t("editor.copy") }}</button>
+    <button type="button" class="ctx-item" @click="run('editor.action.clipboardPasteAction')">{{ t("editor.paste") }}</button>
+    <button type="button" class="ctx-item" @click="run('editor.action.selectAll')">{{ t("editor.selectAll") }}</button>
+    <div class="ctx-sep" />
+    <button type="button" class="ctx-item" @click="onCopyPath(false)">{{ t("editor.copyPath") }}</button>
+    <button type="button" class="ctx-item" @click="onCopyPath(true)">{{ t("editor.copyRelativePath") }}</button>
+    <div class="ctx-sep" />
+    <button type="button" class="ctx-item" @click="run('editor.action.formatDocument')">{{ t("editor.formatDocument") }}</button>
+    <div class="ctx-sep" />
+    <button type="button" class="ctx-item" @click="closeTab(props.path, props.groupId); hideCtx()">{{ t("editor.close") }}</button>
+    <button type="button" class="ctx-item" @click="closeOthers(props.path, props.groupId); hideCtx()">{{ t("editor.closeOthers") }}</button>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -7,6 +22,9 @@ import type * as Monaco from "monaco-editor";
 import { loadMonaco, getMonaco } from "@/monaco/loader";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
+  closeOthers,
+  closeTab,
+  copyPath,
   getModel,
   registerEditorInstance,
   revealTo,
@@ -16,6 +34,7 @@ import {
 import { attachDebug } from "@/monaco/debugBridge";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { t } from "@/i18n";
 
 const props = defineProps<{
   path: string;
@@ -25,6 +44,24 @@ const props = defineProps<{
 
 const host = ref<HTMLElement | null>(null);
 let editor: Monaco.editor.IStandaloneCodeEditor | null = null;
+
+// Editor content context menu: clipboard / selection / format / path actions.
+// Right-click inside the editor surfaces these instead of the browser menu.
+const ctx = ref<{ show: boolean; x: number; y: number }>({ show: false, x: 0, y: 0 });
+function onCtx(e: MouseEvent) {
+  ctx.value = { show: true, x: e.clientX, y: e.clientY };
+}
+function hideCtx() {
+  ctx.value.show = false;
+}
+function run(cmd: string) {
+  editor?.trigger("contextMenu", cmd, null);
+  hideCtx();
+}
+function onCopyPath(relative: boolean) {
+  void copyPath(props.path, relative);
+  hideCtx();
+}
 
 const store = useWorkbenchStore();
 const settings = useSettingsStore().settings;
@@ -163,5 +200,43 @@ onBeforeUnmount(() => {
 .monaco-host {
   height: 100%;
   min-height: 0;
+}
+
+/* Editor content context menu: positioned with fixed coordinates over the whole workbench */
+.ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+}
+.ctx-menu {
+  position: fixed;
+  z-index: 301;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+}
+.ctx-item {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ctx-item:hover {
+  background: var(--bg-hover);
+}
+.ctx-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
 }
 </style>

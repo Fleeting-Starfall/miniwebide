@@ -264,3 +264,16 @@ SSE 事件格式（前端 `aiService.ts` 已解析）：
 
 模型要求：端点须支持 `/chat/completions` 的 `tools` / `tool_choice` 参数
 （DeepSeek 等主流兼容模型可用）；不支持的端点自动降级为纯流式聊天，不执行文件操作。
+
+### `POST /api/ai/undo`
+撤销最近一次 AI 写入（`write_file` / `edit_file`）：恢复被覆盖文件的原内容，
+或删除 AI 新建的文件。服务端内存中维护最多 10 条的撤销栈；原文件大于 5MB 时
+无法备份，撤销会明确拒绝而非误删。
+
+```json
+// 200
+{ "ok": true, "path": "src/a.ts" }
+```
+
+- 无撤销记录或无法还原时返回 `400` 与错误信息。
+- 前端 `AiPanel.vue` 的「撤销上一步写入」按钮即调用本接口。

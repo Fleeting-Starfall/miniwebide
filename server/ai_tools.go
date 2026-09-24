@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 )
 
 const (
@@ -163,6 +164,76 @@ func runAITool(name string, rawArgs []byte) (string, error) {
 	return "", fmt.Errorf("unknown tool: %s", name)
 }
 
+// aiUndoEntry records one AI write/edit so the last change can be reverted
+// from the UI. Only write_file / edit_file push entries; the stack is capped
+// to bound memory.
+type aiUndoEntry struct {
+	Rel    string // workspace-relative path
+	Old    []byte // previous content (nil when the file existed but was not backup-able)
+	Existed bool  // whether the file existed before the write
+}
+
+var (
+	aiUndoMu    sync.Mutex
+	aiUndoStack []aiUndoEntry
+	aiUndoCap   = 10
+)
+
+// backupAIWrite snapshots the current state of abs (relative rel) before an AI
+// write/edit so undoAIWrite can restore it later.
+func backupAIWrite(rel, abs string) {
+	aiUndoMu.Lock()
+	defer aiUndoMu.Unlock()
+	var old []byte
+	existed := false
+	if info, err := os.Stat(abs); err == nil && !info.IsDir() {
+		existed = true
+		if info.Size() <= maxFileSize {
+			if b, err := os.ReadFile(abs); err == nil {
+				old = b
+			}
+		}
+		// Files larger than maxFileSize keep Old == nil: undo will refuse to
+		// delete them instead of risking data loss.
+	}
+	aiUndoStack = append(aiUndoStack, aiUndoEntry{Rel: rel, Old: old, Existed: existed})
+	if len(aiUndoStack) > aiUndoCap {
+		aiUndoStack = aiUndoStack[len(aiUndoStack)-aiUndoCap:]
+	}
+}
+
+// undoAIWrite reverts the most recent AI write/edit: restores the previous
+// content, or removes a freshly created file. Returns the affected path.
+func undoAIWrite() (string, error) {
+	aiUndoMu.Lock()
+	if len(aiUndoStack) == 0 {
+		aiUndoMu.Unlock()
+		return "", errors.New("nothing to undo")
+	}
+	last := aiUndoStack[len(aiUndoStack)-1]
+	aiUndoStack = aiUndoStack[:len(aiUndoStack)-1]
+	aiUndoMu.Unlock()
+
+	abs, err := resolveSafe(last.Rel)
+	if err != nil {
+		return "", err
+	}
+	if last.Existed && len(last.Old) == 0 {
+		return "", fmt.Errorf("%s existed but was not backup-able (too large); refusing to delete", last.Rel)
+	}
+	if last.Existed {
+		if err := atomicWrite(currentRoot(), abs, last.Old); err != nil {
+			return "", err
+		}
+		return last.Rel, nil
+	}
+	// The file was created by the AI: remove it (trash semantics where available).
+	if err := deletePath(abs); err != nil {
+		return "", err
+	}
+	return last.Rel, nil
+}
+
 // resolveSafe is resolve() plus a symlink check: after string-level path
 // containment, the path is resolved to its real location and must still land
 // inside the canonical workspace root (rootReal). Otherwise a symlink inside
@@ -264,6 +335,7 @@ func aiWriteFile(args map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	backupAIWrite(rel, abs)
 	if err := atomicWrite(currentRoot(), abs, []byte(content)); err != nil {
 		return "", err
 	}
@@ -309,6 +381,7 @@ func aiEditFile(args map[string]any) (string, error) {
 	if n > 1 {
 		return "", fmt.Errorf("old_text is ambiguous (%d occurrences); include more surrounding context", n)
 	}
+	backupAIWrite(rel, abs)
 	if err := atomicWrite(currentRoot(), abs, []byte(strings.Replace(content, oldText, newText, 1))); err != nil {
 		return "", err
 	}

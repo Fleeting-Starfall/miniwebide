@@ -178,6 +178,11 @@ export const en = {
     copiedRelPath: "Copied relative path: {{path}}",
     copyFailed: "Copy failed (clipboard unavailable)",
     noReopen: "No closed editor to reopen",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select All",
+    formatDocument: "Format Document",
   },
 
   editorMsg: {
@@ -414,6 +419,10 @@ export const en = {
     placeholder: "Ask something… (Enter to send, Shift+Enter for a new line)",
     send: "Send",
     clear: "Clear",
+    undo: "Undo last write",
+    undoOk: "Reverted: {{path}}",
+    undoEmpty: "No AI write to undo",
+    undoFail: "Undo failed: {{err}}",
     error: "error",
     toolOk: "ok",
     toolFailed: "failed",

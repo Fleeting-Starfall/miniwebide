@@ -114,3 +114,13 @@ function parseError(text: string): string {
     return text;
   }
 }
+
+// Asks the backend to revert the most recent AI write/edit (restore content or
+// remove a freshly created file). Resolves with the affected relative path.
+export async function undoLastWrite(): Promise<string> {
+  const res = await fetch("/api/ai/undo", { method: "POST" });
+  const text = await res.text();
+  if (!res.ok) throw new Error(parseError(text));
+  const j = JSON.parse(text);
+  return j.path as string;
+}

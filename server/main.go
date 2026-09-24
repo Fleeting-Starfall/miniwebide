@@ -240,6 +240,8 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleTermInput(w, r)
 	case r.URL.Path == "/api/ai/chat" && r.Method == http.MethodPost:
 		handleAIChat(w, r)
+	case r.URL.Path == "/api/ai/undo" && r.Method == http.MethodPost:
+		handleAIUndo(w, r)
 	case r.URL.Path == "/api/search/files" && r.Method == http.MethodGet:
 		handleFileSearch(w, r)
 	case r.URL.Path == "/api/search/content" && r.Method == http.MethodGet:
@@ -1306,6 +1308,18 @@ func streamSSERelay(w http.ResponseWriter, r *http.Request, resp *http.Response,
 			break
 		}
 	}
+}
+
+// handleAIUndo reverts the most recent AI write/edit. It is a plain JSON
+// endpoint (not SSE) since the AI chat stream is already closed by the time
+// the user asks for an undo.
+func handleAIUndo(w http.ResponseWriter, r *http.Request) {
+	path, err := undoAIWrite()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "path": path})
 }
 
 func handleAIChat(w http.ResponseWriter, r *http.Request) {

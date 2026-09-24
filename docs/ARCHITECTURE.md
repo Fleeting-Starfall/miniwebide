@@ -71,6 +71,7 @@ Lumen 是「浏览器客户端 + 本机桥接」架构的 IDE：前端是 Vue 3 
 - `GET /api/term`：终端输出流，`data: <行>` 帧。
 - `GET /api/debug/events`：DAP 事件流，连接即推送当前状态；会话结束广播 `lumen/status: idle`。
 - `POST /api/ai/chat`：AI 对话两阶段 SSE —— 先发 `event: tool` 工具轨迹（`data: {"name","path","ok","note"}`），支持工具调用时还会发 `event: degraded` 降级提示；随后透传上游 OpenAI 流式 delta。
+- `POST /api/ai/undo`：撤销最近一次 AI 写入（`write_file` / `edit_file`），服务端维护最多 10 条内存撤销栈（原文件过大无法备份时明确拒绝，不误删）。
 
 ## 前端关键流程
 

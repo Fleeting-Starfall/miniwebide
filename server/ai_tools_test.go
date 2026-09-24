@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -254,5 +255,72 @@ func TestAIReadFileOutsideRootViaSymlink(t *testing.T) {
 		if _, err := runAITool("read_file", []byte(`{"path":"link/secret.txt"}`)); err == nil {
 			t.Fatal("expected symlink escape rejection")
 		}
+	}
+}
+
+func resetAIUndo() {
+	aiUndoMu.Lock()
+	defer aiUndoMu.Unlock()
+	aiUndoStack = nil
+}
+
+func TestAIUndoRestoresOverwrittenFile(t *testing.T) {
+	dir := setupAITestRoot(t)
+	resetAIUndo()
+	writeTestFile(t, "note.md", "original")
+	if _, err := runAITool("write_file", []byte(`{"path":"note.md","content":"replaced"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "note.md")); string(got) != "replaced" {
+		t.Fatalf("write did not apply: %q", got)
+	}
+	path, err := undoAIWrite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != "note.md" {
+		t.Fatalf("undo path = %q, want note.md", path)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "note.md")); string(got) != "original" {
+		t.Fatalf("undo did not restore content: %q", got)
+	}
+}
+
+func TestAIUndoRemovesCreatedFile(t *testing.T) {
+	dir := setupAITestRoot(t)
+	resetAIUndo()
+	trashEnabled = false
+	defer func() { trashEnabled = runtime.GOOS == "darwin" }()
+	if _, err := runAITool("write_file", []byte(`{"path":"new.txt","content":"hi"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := undoAIWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new.txt")); !os.IsNotExist(err) {
+		t.Fatalf("undo did not remove created file: %v", err)
+	}
+}
+
+func TestAIUndoEmptyStack(t *testing.T) {
+	resetAIUndo()
+	if _, err := undoAIWrite(); err == nil {
+		t.Fatal("expected error when undo stack is empty")
+	}
+}
+
+func TestAIUndoEditRoundtrip(t *testing.T) {
+	dir := setupAITestRoot(t)
+	resetAIUndo()
+	writeTestFile(t, "app.ts", "const a = 1;\nconst b = 2;\n")
+	if _, err := runAITool("edit_file", []byte(`{"path":"app.ts","old_text":"const b = 2;","new_text":"const b = 3;"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := undoAIWrite(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "app.ts"))
+	if string(got) != "const a = 1;\nconst b = 2;\n" {
+		t.Fatalf("edit undo did not restore original: %q", got)
 	}
 }

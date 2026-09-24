@@ -177,6 +177,11 @@ export const zhCN: MessageSchema = {
     copyFailed: "复制失败（剪贴板不可用）",
     noReopen: "没有可重新打开的编辑器",
     nothingToSave: "没有需要保存的文件",
+    cut: "剪切",
+    copy: "复制",
+    paste: "粘贴",
+    selectAll: "全选",
+    formatDocument: "格式化文档",
   },
 
   editorMsg: {
@@ -410,6 +415,10 @@ export const zhCN: MessageSchema = {
     placeholder: "问点什么…（Enter 发送，Shift+Enter 换行）",
     send: "发送",
     clear: "清空",
+    undo: "撤销上一步写入",
+    undoOk: "已还原：{{path}}",
+    undoEmpty: "没有可撤销的 AI 写入",
+    undoFail: "撤销失败：{{err}}",
     error: "错误",
     toolOk: "成功",
     toolFailed: "失败",

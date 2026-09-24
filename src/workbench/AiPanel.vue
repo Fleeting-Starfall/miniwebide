@@ -17,7 +17,10 @@
       </div>
       <div class="row2">
         <p class="note">{{ t("ai.note") }}</p>
-        <button class="clear" type="button" :disabled="busy || !messages.length" @click="clearChat()">{{ t("ai.clear") }}</button>
+        <div class="ops">
+          <button class="undo" type="button" :disabled="busy" @click="undoWrite()">{{ t("ai.undo") }}</button>
+          <button class="clear" type="button" :disabled="busy || !messages.length" @click="clearChat()">{{ t("ai.clear") }}</button>
+        </div>
       </div>
     </div>
 
@@ -58,7 +61,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 import { ai, saveAISettings } from "@/stores/ai";
-import { streamChat, type AIToolEvent, type AIProgressEvent, type ChatMessage } from "@/services/aiService";
+import { streamChat, undoLastWrite, type AIToolEvent, type AIProgressEvent, type ChatMessage } from "@/services/aiService";
 import { t } from "@/i18n";
 
 type UIMessage = ChatMessage & {
@@ -76,6 +79,21 @@ const scroll = ref<HTMLElement | null>(null);
 function clearChat() {
   if (busy.value) return;
   messages.value = [];
+}
+
+// Reverts the most recent AI write/edit through the backend undo stack and
+// surfaces the affected path (or the failure) as a temporary assistant note.
+async function undoWrite() {
+  if (busy.value) return;
+  try {
+    const path = await undoLastWrite();
+    messages.value.push({ role: "assistant", content: t("ai.undoOk", { path }) });
+  } catch (e) {
+    const err = e instanceof Error ? e.message : String(e);
+    messages.value.push({ role: "assistant", content: t("ai.undoFail", { err }) });
+  }
+  await nextTick();
+  scrollDown();
 }
 
 async function send() {
@@ -192,6 +210,12 @@ watch(
 .row2 .note {
   flex: 1;
 }
+.ops {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.undo,
 .clear {
   flex: none;
   padding: 2px 8px;
@@ -202,9 +226,11 @@ watch(
   font-size: 11px;
   cursor: pointer;
 }
+.undo:hover:not(:disabled),
 .clear:hover:not(:disabled) {
   color: var(--text);
 }
+.undo:disabled,
 .clear:disabled {
   opacity: 0.5;
   cursor: default;
