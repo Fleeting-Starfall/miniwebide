@@ -196,6 +196,21 @@ func TestMkdirTouchDelete(t *testing.T) {
 	}
 }
 
+func TestTouchRefusesToClobberExisting(t *testing.T) {
+	dir := withRoot(t)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("precious"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := doReq(t, http.MethodPost, "/api/touch?path=a.txt", "")
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("touch 已存在文件应返回 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "a.txt"))
+	if string(b) != "precious" {
+		t.Fatalf("已存在文件被 touch 截断: %q", b)
+	}
+}
+
 func TestRename(t *testing.T) {
 	dir := withRoot(t)
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("x"), 0o644); err != nil {
@@ -210,6 +225,41 @@ func TestRename(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "a.txt")); !os.IsNotExist(err) {
 		t.Fatalf("rename 后 a.txt 仍存在: %v", err)
+	}
+}
+
+func TestRenameRefusesToClobberExisting(t *testing.T) {
+	dir := withRoot(t)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("keep me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := doReq(t, http.MethodPost, "/api/rename", `{"from":"a.txt","to":"b.txt"}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("rename 覆盖已存在目标应返回 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "b.txt"))
+	if string(b) != "keep me" {
+		t.Fatalf("已存在目标被意外覆盖: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); err != nil {
+		t.Fatalf("源文件不应被删除: %v", err)
+	}
+}
+
+func TestRenameNoOpSamePath(t *testing.T) {
+	dir := withRoot(t)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := doReq(t, http.MethodPost, "/api/rename", `{"from":"a.txt","to":"a.txt"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("同名 rename 应成功, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); err != nil {
+		t.Fatalf("同名 rename 后文件丢失: %v", err)
 	}
 }
 

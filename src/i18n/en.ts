@@ -417,6 +417,8 @@ export const en = {
     error: "error",
     toolOk: "ok",
     toolFailed: "failed",
+    thinking: "AI is thinking…",
+    executing: "Executing",
     degraded: "This model does not support tool calling; degraded to plain chat. File operations are unavailable.",
   },
 

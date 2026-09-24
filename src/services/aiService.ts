@@ -17,20 +17,32 @@ export type AIToolEvent = {
   note?: string;
 };
 
+// A progress frame emitted while the backend runs the non-streaming tool loop
+// (`event: progress`), so the UI can show "thinking…" / "executing tool" instead
+// of dead air before the final answer streams in.
+export type AIProgressEvent = {
+  stage: "thinking" | "tool";
+  name?: string;
+  path?: string;
+  query?: string;
+};
+
 // Streams the conversation to the backend /api/ai/chat (which proxies to an
 // OpenAI-compatible Chat Completions endpoint), delivering each token through
 // the onDelta callback. The backend relays over SSE; this parses data: lines.
 // When the backend runs agent tools (read/write/edit/search/list) it emits
-// `event: tool` traces first, delivered through the optional onTool callback.
-// When the provider lacks tool support the backend degrades to plain chat and
-// emits `event: degraded` first, delivered through the optional onDegraded
-// callback so the UI can surface a hint.
+// `event: progress` frames during the tool loop and `event: tool` traces as
+// each operation finishes, delivered through the optional onProgress / onTool
+// callbacks. When the provider lacks tool support the backend degrades to plain
+// chat and emits `event: degraded` first, delivered through the optional
+// onDegraded callback so the UI can surface a hint.
 export async function streamChat(
   messages: ChatMessage[],
   opts: { key: string; model?: string; base?: string },
   onDelta: (text: string) => void,
   onTool?: (tool: AIToolEvent) => void,
   onDegraded?: () => void,
+  onProgress?: (progress: AIProgressEvent) => void,
 ): Promise<void> {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
@@ -77,6 +89,11 @@ export async function streamChat(
         if (currentEvent === "degraded") {
           currentEvent = "";
           onDegraded?.();
+          continue;
+        }
+        if (currentEvent === "progress") {
+          currentEvent = "";
+          onProgress?.(json as AIProgressEvent);
           continue;
         }
         const delta: string = json.choices?.[0]?.delta?.content ?? "";

@@ -521,6 +521,11 @@ func handleTouch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if _, err := os.Lstat(abs); err == nil {
+		// Touching an existing file would truncate it; refuse to clobber.
+		http.Error(w, "文件已存在", http.StatusConflict)
+		return
+	}
 	if err := os.WriteFile(abs, []byte(""), 0o644); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -559,6 +564,16 @@ func handleRename(w http.ResponseWriter, r *http.Request) {
 	to, err := resolve(body.To)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if from == to {
+		// No-op rename (case-only or same path) is fine.
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	if _, err := os.Lstat(to); err == nil {
+		// os.Rename would silently clobber an existing target; refuse instead.
+		http.Error(w, "目标已存在，拒绝覆盖", http.StatusConflict)
 		return
 	}
 	if err := os.Rename(from, to); err != nil {
@@ -1244,7 +1259,38 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tools := aiToolJSONSchema()
-	var traces []aiToolEvent
+
+	// SSE plumbing: the non-streaming tool loop can take a while before the final
+	// answer streams in, so once the model starts planning tool calls we open the
+	// SSE stream and push `event: progress` frames to keep the UI responsive
+	// ("thinking…", "executing read_file …"). Each finished tool is then emitted
+	// immediately as `event: tool`, so traces appear in real time instead of all
+	// at once after the loop.
+	startedSSE := false
+	flusher, _ := w.(http.Flusher)
+	sendEvent := func(event string, data any) {
+		b, _ := json.Marshal(data)
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+	beginSSE := func() {
+		if startedSSE {
+			return
+		}
+		writeSSEHeaders(w, r)
+		startedSSE = true
+	}
+	writeError := func(msg string, code int) {
+		if startedSSE {
+			sendEvent("error", map[string]any{"ok": false, "error": msg})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		writeJSON(w, map[string]any{"ok": false, "error": msg})
+	}
 
 	// Phase 1: non-streaming tool loop. Run tools server-side until the model
 	// answers without tool_calls (or the round cap is reached).
@@ -1259,7 +1305,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 			"stream":      false,
 		})
 		if err != nil {
-			http.Error(w, "调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
+			writeError("调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
 			return
 		}
 		if resp.StatusCode != http.StatusOK {
@@ -1270,36 +1316,32 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 				// chat and tell the frontend so it can surface a hint.
 				plain, perr := client.do(ctx, map[string]any{"model": model, "messages": messages, "stream": true})
 				if perr != nil {
-					http.Error(w, "调用 AI 服务失败: "+perr.Error(), http.StatusBadGateway)
+					writeError("调用 AI 服务失败: "+perr.Error(), http.StatusBadGateway)
 					return
 				}
 				defer plain.Body.Close()
 				if plain.StatusCode != http.StatusOK {
 					bb, _ := io.ReadAll(plain.Body)
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(plain.StatusCode)
-					writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(bb))})
+					writeError(strings.TrimSpace(string(bb)), plain.StatusCode)
 					return
 				}
 				streamSSERelay(w, r, plain, "event: degraded\ndata: {\"ok\":true}\n\n")
 				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(resp.StatusCode)
-			writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(b))})
+			writeError(strings.TrimSpace(string(b)), resp.StatusCode)
 			return
 		}
 		var parsed map[string]any
 		if derr := json.NewDecoder(resp.Body).Decode(&parsed); derr != nil {
 			resp.Body.Close()
-			http.Error(w, "AI 服务返回异常", http.StatusBadGateway)
+			writeError("AI 服务返回异常", http.StatusBadGateway)
 			return
 		}
 		resp.Body.Close()
 
 		assistant, hasTools := extractAssistantMessage(parsed)
 		if assistant == nil {
-			http.Error(w, "AI 服务返回异常", http.StatusBadGateway)
+			writeError("AI 服务返回异常", http.StatusBadGateway)
 			return
 		}
 		messages = append(messages, assistant)
@@ -1312,16 +1354,20 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 			// spinning through the remaining rounds.
 			break
 		}
+		// The model is planning tool calls: open the stream and report progress.
+		beginSSE()
+		sendEvent("progress", map[string]any{"stage": "thinking"})
 		for _, tcAny := range tcList {
 			tc, _ := tcAny.(map[string]any)
 			id, _ := tc["id"].(string)
 			fn, _ := tc["function"].(map[string]any)
 			name, _ := fn["name"].(string)
 			rawArgs, _ := fn["arguments"].(string)
-			note, terr := runAITool(name, []byte(rawArgs))
 			var argMap map[string]any
 			_ = json.Unmarshal([]byte(rawArgs), &argMap)
-			traces = append(traces, aiToolEvent{ID: id, Name: name, Args: argMap, OK: terr == nil, Note: note})
+			sendEvent("progress", map[string]any{"stage": "tool", "name": name, "path": argMap["path"], "query": argMap["query"]})
+			note, terr := runAITool(name, []byte(rawArgs))
+			sendEvent("tool", aiToolEvent{ID: id, Name: name, Args: argMap, OK: terr == nil, Note: note})
 			messages = append(messages, map[string]any{"role": "tool", "tool_call_id": id, "content": note})
 		}
 	}
@@ -1337,45 +1383,35 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Phase 2: stream the final answer (without tools, so the model cannot start
-	// another tool round mid-stream), emitting tool traces first.
+	// another tool round mid-stream). The SSE stream may already be open from the
+	// tool loop (progress + tool traces sent in real time); otherwise open it now.
 	streamResp, err := client.do(ctx, map[string]any{"model": model, "messages": messages, "stream": true})
 	if err != nil {
-		http.Error(w, "调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
+		writeError("调用 AI 服务失败: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	defer streamResp.Body.Close()
 	if streamResp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(streamResp.Body)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(streamResp.StatusCode)
-		writeJSON(w, map[string]any{"ok": false, "error": strings.TrimSpace(string(b))})
+		writeError(strings.TrimSpace(string(b)), streamResp.StatusCode)
 		return
 	}
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		io.Copy(w, streamResp.Body)
-		return
+	if !startedSSE {
+		if _, ok := w.(http.Flusher); !ok {
+			io.Copy(w, streamResp.Body)
+			return
+		}
+		writeSSEHeaders(w, r)
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	if origin := r.Header.Get("Origin"); origin != "" && isLocalOrigin(origin) {
-		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Vary", "Origin")
-	}
-	w.WriteHeader(http.StatusOK)
-	for _, tr := range traces {
-		te, _ := json.Marshal(tr)
-		fmt.Fprintf(w, "event: tool\ndata: %s\n\n", te)
-	}
-	flusher.Flush()
 	buf := make([]byte, 4096)
 	for {
 		n, rerr := streamResp.Body.Read(buf)
 		if n > 0 {
 			_, _ = w.Write(buf[:n])
-			flusher.Flush()
+			if flusher != nil {
+				flusher.Flush()
+			}
 		}
 		if rerr != nil {
 			break

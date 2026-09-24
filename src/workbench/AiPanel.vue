@@ -38,6 +38,7 @@
             </div>
           </div>
           <span>{{ m.content }}</span><span v-if="m.thinking" class="cursor">▍</span>
+          <span v-if="m.progress" class="tprog">{{ m.progress }}</span>
         </div>
       </div>
     </div>
@@ -57,10 +58,15 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 import { ai, saveAISettings } from "@/stores/ai";
-import { streamChat, type AIToolEvent, type ChatMessage } from "@/services/aiService";
+import { streamChat, type AIToolEvent, type AIProgressEvent, type ChatMessage } from "@/services/aiService";
 import { t } from "@/i18n";
 
-type UIMessage = ChatMessage & { thinking?: boolean; degraded?: boolean; tools?: AIToolEvent[] };
+type UIMessage = ChatMessage & {
+  thinking?: boolean;
+  degraded?: boolean;
+  tools?: AIToolEvent[];
+  progress?: string;
+};
 
 const messages = ref<UIMessage[]>([]);
 const draft = ref("");
@@ -99,13 +105,26 @@ async function send() {
         assistant.degraded = true;
         scrollDown();
       },
+      (progress) => {
+        assistant.progress = progressText(progress);
+        scrollDown();
+      },
     );
   } catch (e) {
     assistant.content += "\n\n[" + t("ai.error") + "] " + (e instanceof Error ? e.message : String(e));
   } finally {
     assistant.thinking = false;
+    assistant.progress = "";
     busy.value = false;
   }
+}
+
+function progressText(p: AIProgressEvent): string {
+  if (p.stage === "tool") {
+    const target = p.path ?? p.query ?? "";
+    return target ? `${t("ai.executing")} ${p.name ?? ""}: ${target}` : `${t("ai.executing")} ${p.name ?? ""}`;
+  }
+  return t("ai.thinking");
 }
 
 function toolArg(tl: AIToolEvent): string {
@@ -278,6 +297,14 @@ watch(
 }
 .tool .tnote.err {
   color: #d9534f;
+}
+.tprog {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-faint);
+  opacity: 0.85;
 }
 .cursor {
   animation: blink 1s steps(2) infinite;

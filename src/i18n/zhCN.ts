@@ -413,6 +413,8 @@ export const zhCN: MessageSchema = {
     error: "错误",
     toolOk: "成功",
     toolFailed: "失败",
+    thinking: "AI 正在思考…",
+    executing: "正在执行",
     degraded: "当前模型不支持工具调用，已降级为纯文本对话，文件操作不可用。",
   },
 

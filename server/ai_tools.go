@@ -312,7 +312,15 @@ func aiEditFile(args map[string]any) (string, error) {
 	if err := atomicWrite(currentRoot(), abs, []byte(strings.Replace(content, oldText, newText, 1))); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("edited %s: replaced 1 occurrence", rel), nil
+	return fmt.Sprintf("edited %s: replaced 1 occurrence\nold: %q\nnew: %q", rel, snippet(oldText, 80), snippet(newText, 80)), nil
+}
+
+// snippet shortens a string for display in tool traces, preserving both ends.
+func snippet(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max/2] + "…" + s[len(s)-max/2:]
 }
 
 func aiSearchContent(args map[string]any) (string, error) {
