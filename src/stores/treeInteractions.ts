@@ -9,6 +9,7 @@ import {
   refreshDir,
 } from "@/services/fileService";
 import { closeTab, openPath, tabs } from "@/services/editorService";
+import { confirmDialog } from "@/services/confirm";
 import { t } from "@/i18n";
 
 type MenuState = { entry: DirEntry; x: number; y: number } | null;
@@ -113,10 +114,10 @@ export async function commitRename(): Promise<void> {
     // If the renamed file was open in the editor, replace the stale tab with
     // the new path instead of just closing it (matches common IDE behavior).
     if (tabs.value.some((t) => t.path === r.path)) {
-      closeTab(r.path);
+      await closeTab(r.path);
       await openPath(to);
     } else {
-      closeTab(r.path);
+      await closeTab(r.path);
     }
   } catch (e) {
     files.error = e instanceof Error ? e.message : String(e);
@@ -129,10 +130,16 @@ export async function removeEntry(entry: DirEntry): Promise<void> {
     entry.kind === "directory"
       ? t("tree.confirmDeleteFolder", { name: entry.name })
       : t("tree.confirmDeleteFile", { name: entry.name });
-  if (!window.confirm(msg)) return;
+  const ok = await confirmDialog({
+    title: t("tree.confirmDeleteTitle"),
+    message: msg,
+    confirmText: t("tree.delete"),
+    danger: true,
+  });
+  if (!ok) return;
   try {
     await deletePath(entry.path);
-    closeTab(entry.path);
+    await closeTab(entry.path);
   } catch (e) {
     files.error = e instanceof Error ? e.message : String(e);
   }

@@ -123,6 +123,7 @@ import Icon from "@/ui/Icon.vue";
 import { openAt } from "@/services/editorService";
 import { cancelSearch, runReplace, runSearch, search, type SearchMatch } from "@/services/searchService";
 import { useWorkbenchStore } from "@/stores/workbench";
+import { confirmDialog } from "@/services/confirm";
 import { t } from "@/i18n";
 
 const store = useWorkbenchStore();
@@ -195,9 +196,12 @@ async function replaceAll() {
   const preview = await runReplace(true);
   if (preview.error) return;
   if (preview.count === 0) return;
-  const ok = window.confirm(
-    t("search.replaceConfirm", { files: preview.filesChanged, count: preview.count, term }),
-  );
+  const ok = await confirmDialog({
+    title: t("search.replaceConfirmTitle"),
+    message: t("search.replaceConfirm", { files: preview.filesChanged, count: preview.count, term }),
+    confirmText: t("search.replace"),
+    danger: true,
+  });
   if (!ok) return;
   await runReplace(false);
 }

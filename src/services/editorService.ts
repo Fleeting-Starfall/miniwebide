@@ -7,6 +7,7 @@ import { useProblemsStore, type Problem } from "@/stores/problems";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { expanded, revealPath } from "@/stores/treeInteractions";
+import { confirmDialog } from "@/services/confirm";
 
 export type Tab = {
   path: string;
@@ -248,14 +249,19 @@ export async function saveAll(): Promise<void> {
   useWorkbenchStore().statusMessage = n ? t("editor.savedN", { count: n }) : t("editor.nothingToSave");
 }
 
-export function closeTab(path: string, groupId?: string) {
+export async function closeTab(path: string, groupId?: string) {
   const targets = groupId ? editors.groups.filter((g) => g.id === groupId) : editors.groups;
   for (const group of targets) {
     const index = group.tabs.findIndex((t) => t.path === path);
     if (index < 0) continue;
     const tab = group.tabs[index];
     if (tab.dirty) {
-      const ok = window.confirm(t("editor.confirmClose", { name: tab.name }));
+      const ok = await confirmDialog({
+        title: t("editor.confirmCloseTitle"),
+        message: t("editor.confirmClose", { name: tab.name }),
+        confirmText: t("editor.close"),
+        danger: true,
+      });
       if (!ok) return;
     }
     group.tabs.splice(index, 1);
@@ -275,19 +281,27 @@ export function closeTab(path: string, groupId?: string) {
 }
 
 // Close the focused group's current tab (command ⌘W).
-export function closeActiveTab() {
+export async function closeActiveTab() {
   const group = activeGroup.value;
   if (!group || !group.activePath) return;
-  closeTab(group.activePath, group.id);
+  await closeTab(group.activePath, group.id);
 }
 
 // Close a batch of tabs in a group: first confirm unsaved items (any cancel aborts),
 // then remove them in bulk and dispose Monaco models no longer referenced by any group.
-function closeTabsInGroup(group: Group, paths: string[]) {
+async function closeTabsInGroup(group: Group, paths: string[]) {
   const unique = [...new Set(paths)];
   for (const path of unique) {
     const tab = group.tabs.find((t) => t.path === path);
-    if (tab?.dirty && !window.confirm(t("editor.confirmClose", { name: tab.name }))) return;
+    if (tab?.dirty) {
+      const ok = await confirmDialog({
+        title: t("editor.confirmCloseTitle"),
+        message: t("editor.confirmClose", { name: tab.name }),
+        confirmText: t("editor.close"),
+        danger: true,
+      });
+      if (!ok) return;
+    }
   }
   for (const path of unique) {
     const index = group.tabs.findIndex((t) => t.path === path);
@@ -312,28 +326,28 @@ function closeTabsInGroup(group: Group, paths: string[]) {
 }
 
 // Close all tabs in the group except path.
-export function closeOthers(path: string, groupId?: string) {
+export async function closeOthers(path: string, groupId?: string) {
   const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
   if (!group) return;
-  closeTabsInGroup(group, group.tabs.filter((t) => t.path !== path).map((t) => t.path));
+  await closeTabsInGroup(group, group.tabs.filter((t) => t.path !== path).map((t) => t.path));
 }
 
 // Close all tabs to the right of path (higher indices).
-export function closeToRight(path: string, groupId?: string) {
+export async function closeToRight(path: string, groupId?: string) {
   const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
   if (!group) return;
   const idx = group.tabs.findIndex((t) => t.path === path);
   if (idx < 0) return;
-  closeTabsInGroup(group, group.tabs.slice(idx + 1).map((t) => t.path));
+  await closeTabsInGroup(group, group.tabs.slice(idx + 1).map((t) => t.path));
 }
 
 // Close all tabs to the left of path (lower indices).
-export function closeToLeft(path: string, groupId?: string) {
+export async function closeToLeft(path: string, groupId?: string) {
   const group = groupId ? editors.groups.find((g) => g.id === groupId) : activeGroup.value;
   if (!group) return;
   const idx = group.tabs.findIndex((t) => t.path === path);
   if (idx < 0) return;
-  closeTabsInGroup(group, group.tabs.slice(0, idx).map((t) => t.path));
+  await closeTabsInGroup(group, group.tabs.slice(0, idx).map((t) => t.path));
 }
 
 // Copy the file path to the clipboard; relative=true copies the path relative to the

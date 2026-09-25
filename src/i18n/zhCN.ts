@@ -172,6 +172,7 @@ export const zhCN: MessageSchema = {
     saved: "已保存 {{path}}",
     savedN: "已保存 {{count}} 个文件",
     confirmClose: "{{name}} 有未保存的更改，仍要关闭吗？",
+    confirmCloseTitle: "关闭未保存的标签页",
     copiedPath: "已复制路径：{{path}}",
     copiedRelPath: "已复制相对路径：{{path}}",
     copyFailed: "复制失败（剪贴板不可用）",
@@ -228,6 +229,7 @@ export const zhCN: MessageSchema = {
     selectThemeSystem: "颜色主题：跟随系统",
     search: "在工作区中搜索",
     replace: "在文件中替换",
+    replaceConfirmTitle: "在工作区中替换",
     splitEditorRight: "向右拆分编辑器",
     closeActiveEditor: "关闭编辑器",
     reopenClosedEditor: "重新打开已关闭的编辑器",
@@ -416,6 +418,10 @@ export const zhCN: MessageSchema = {
     send: "发送",
     clear: "清空",
     undo: "撤销上一步写入",
+    diff: "查看最近改动",
+    diffTitle: "最近一次 AI 写入",
+    diffEmpty: "还没有可查看的 AI 写入",
+    diffFail: "获取改动失败：{{err}}",
     undoOk: "已还原：{{path}}",
     undoEmpty: "没有可撤销的 AI 写入",
     undoFail: "撤销失败：{{err}}",
@@ -488,8 +494,9 @@ export const zhCN: MessageSchema = {
   },
 
   tree: {
-    confirmDeleteFolder: "确定删除文件夹「{{name}}」及其全部内容？此操作不可撤销。",
-    confirmDeleteFile: "确定删除文件「{{name}}」？此操作不可撤销。",
+    confirmDeleteTitle: "移入废纸篓",
+    confirmDeleteFolder: "确定将文件夹「{{name}}」及其全部内容移入废纸篓？如有需要可从废纸篓恢复。",
+    confirmDeleteFile: "确定将文件「{{name}}」移入废纸篓？如有需要可从废纸篓恢复。",
   },
 
   driveErrors: {

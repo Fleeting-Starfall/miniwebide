@@ -174,6 +174,7 @@ export const en = {
     savedN: "Saved {{count}} files",
     nothingToSave: "Nothing to save",
     confirmClose: "{{name}} has unsaved changes. Close anyway?",
+    confirmCloseTitle: "Close unsaved tab",
     copiedPath: "Copied path: {{path}}",
     copiedRelPath: "Copied relative path: {{path}}",
     copyFailed: "Copy failed (clipboard unavailable)",
@@ -230,6 +231,7 @@ export const en = {
     selectThemeSystem: "Color Theme: System",
     search: "Search in Workspace",
     replace: "Replace in Files",
+    replaceConfirmTitle: "Replace in files",
     splitEditorRight: "Split Editor Right",
     closeActiveEditor: "Close Editor",
     reopenClosedEditor: "Reopen Closed Editor",
@@ -420,6 +422,10 @@ export const en = {
     send: "Send",
     clear: "Clear",
     undo: "Undo last write",
+    diff: "View last diff",
+    diffTitle: "Last AI write",
+    diffEmpty: "No AI write yet to diff",
+    diffFail: "Diff failed: {{err}}",
     undoOk: "Reverted: {{path}}",
     undoEmpty: "No AI write to undo",
     undoFail: "Undo failed: {{err}}",
@@ -492,8 +498,9 @@ export const en = {
   },
 
   tree: {
-    confirmDeleteFolder: "Delete folder \"{{name}}\" and all its contents? This cannot be undone.",
-    confirmDeleteFile: "Delete file \"{{name}}\"? This cannot be undone.",
+    confirmDeleteTitle: "Move to Trash",
+    confirmDeleteFolder: "Move folder \"{{name}}\" and all its contents to the Trash? You can restore it from the Trash if needed.",
+    confirmDeleteFile: "Move file \"{{name}}\" to the Trash? You can restore it from the Trash if needed.",
   },
 
   driveErrors: {
