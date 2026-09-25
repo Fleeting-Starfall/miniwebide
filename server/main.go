@@ -242,6 +242,8 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 		handleAIChat(w, r)
 	case r.URL.Path == "/api/ai/undo" && r.Method == http.MethodPost:
 		handleAIUndo(w, r)
+	case r.URL.Path == "/api/ai/diff" && r.Method == http.MethodGet:
+		handleAIDiff(w, r)
 	case r.URL.Path == "/api/search/files" && r.Method == http.MethodGet:
 		handleFileSearch(w, r)
 	case r.URL.Path == "/api/search/content" && r.Method == http.MethodGet:
@@ -1320,6 +1322,17 @@ func handleAIUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "path": path})
+}
+
+// handleAIDiff returns the most recent AI write/edit as a unified line diff so
+// the UI can show what changed before the user decides to undo.
+func handleAIDiff(w http.ResponseWriter, r *http.Request) {
+	rel, diff, ok := lastAIDiff()
+	if !ok {
+		writeJSON(w, map[string]any{"ok": false, "reason": "empty"})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "path": rel, "diff": diff})
 }
 
 func handleAIChat(w http.ResponseWriter, r *http.Request) {

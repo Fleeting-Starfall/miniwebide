@@ -168,9 +168,10 @@ func runAITool(name string, rawArgs []byte) (string, error) {
 // from the UI. Only write_file / edit_file push entries; the stack is capped
 // to bound memory.
 type aiUndoEntry struct {
-	Rel    string // workspace-relative path
-	Old    []byte // previous content (nil when the file existed but was not backup-able)
-	Existed bool  // whether the file existed before the write
+	Rel     string // workspace-relative path
+	Old     []byte // previous content (nil when the file existed but was not backup-able)
+	New     []byte // content written by the AI (nil until the write succeeds)
+	Existed bool   // whether the file existed before the write
 }
 
 var (
@@ -200,6 +201,37 @@ func backupAIWrite(rel, abs string) {
 	if len(aiUndoStack) > aiUndoCap {
 		aiUndoStack = aiUndoStack[len(aiUndoStack)-aiUndoCap:]
 	}
+}
+
+// recordAIWriteNew attaches the content that was actually written to the most
+// recent undo entry for rel (the entry pushed by backupAIWrite just before the
+// write). Callers invoke it only after a successful write, so the entry's New
+// field mirrors exactly what is on disk and diff previews stay truthful.
+func recordAIWriteNew(rel string, newContent []byte) {
+	aiUndoMu.Lock()
+	defer aiUndoMu.Unlock()
+	for i := len(aiUndoStack) - 1; i >= 0; i-- {
+		if aiUndoStack[i].Rel == rel && aiUndoStack[i].New == nil {
+			aiUndoStack[i].New = newContent
+			return
+		}
+	}
+}
+
+// lastAIDiff returns the most recent AI write/edit as a unified line diff
+// (old -> new). ok is false when the stack is empty or the write has not been
+// recorded yet.
+func lastAIDiff() (rel, diff string, ok bool) {
+	aiUndoMu.Lock()
+	defer aiUndoMu.Unlock()
+	if len(aiUndoStack) == 0 {
+		return "", "", false
+	}
+	last := aiUndoStack[len(aiUndoStack)-1]
+	if last.New == nil {
+		return "", "", false
+	}
+	return last.Rel, unifiedLineDiff(last.Rel, last.Old, last.New), true
 }
 
 // undoAIWrite reverts the most recent AI write/edit: restores the previous
@@ -336,9 +368,11 @@ func aiWriteFile(args map[string]any) (string, error) {
 		return "", err
 	}
 	backupAIWrite(rel, abs)
-	if err := atomicWrite(currentRoot(), abs, []byte(content)); err != nil {
+	contentBytes := []byte(content)
+	if err := atomicWrite(currentRoot(), abs, contentBytes); err != nil {
 		return "", err
 	}
+	recordAIWriteNew(rel, contentBytes)
 	return fmt.Sprintf("written %s (%d chars)", rel, len(content)), nil
 }
 
@@ -382,9 +416,11 @@ func aiEditFile(args map[string]any) (string, error) {
 		return "", fmt.Errorf("old_text is ambiguous (%d occurrences); include more surrounding context", n)
 	}
 	backupAIWrite(rel, abs)
-	if err := atomicWrite(currentRoot(), abs, []byte(strings.Replace(content, oldText, newText, 1))); err != nil {
+	replaced := []byte(strings.Replace(content, oldText, newText, 1))
+	if err := atomicWrite(currentRoot(), abs, replaced); err != nil {
 		return "", err
 	}
+	recordAIWriteNew(rel, replaced)
 	return fmt.Sprintf("edited %s: replaced 1 occurrence\nold: %q\nnew: %q", rel, snippet(oldText, 80), snippet(newText, 80)), nil
 }
 
@@ -394,6 +430,117 @@ func snippet(s string, max int) string {
 		return s
 	}
 	return s[:max/2] + "…" + s[len(s)-max/2:]
+}
+
+// unifiedLineDiff renders a line-level LCS diff between two byte slices in
+// unified format ("--- a/...", "+++ b/...", hunks with -/+ markers). Files
+// larger than diffMaxLines fall back to a summary so memory stays bounded.
+func unifiedLineDiff(rel string, oldB, newB []byte) string {
+	const diffMaxLines = 1500
+	oldLines := splitDiffLines(oldB)
+	newLines := splitDiffLines(newB)
+	if len(oldLines) > diffMaxLines || len(newLines) > diffMaxLines {
+		return fmt.Sprintf("%s is too large to diff (%d -> %d lines); undo is still available", rel, len(oldLines), len(newLines))
+	}
+
+	n, m := len(oldLines), len(newLines)
+	dp := make([][]int, n+1)
+	for i := range dp {
+		dp[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if oldLines[i] == newLines[j] {
+				dp[i][j] = dp[i+1][j+1] + 1
+			} else if dp[i+1][j] >= dp[i][j+1] {
+				dp[i][j] = dp[i+1][j]
+			} else {
+				dp[i][j] = dp[i][j+1]
+			}
+		}
+	}
+
+	// Reconstruct the edit script: ' ' unchanged, '-' removed, '+' added.
+	type op struct {
+		kind byte
+		text string
+	}
+	ops := make([]op, 0, n+m)
+	for i, j := 0, 0; i < n || j < m; {
+		switch {
+		case i < n && j < m && oldLines[i] == newLines[j]:
+			ops = append(ops, op{' ', oldLines[i]})
+			i++
+			j++
+		case j < m && (i == n || dp[i][j+1] >= dp[i+1][j]):
+			ops = append(ops, op{'+', newLines[j]})
+			j++
+		case i < n:
+			ops = append(ops, op{'-', oldLines[i]})
+			i++
+		}
+	}
+
+	// Collapse runs into hunks with a one-line context on each side.
+	changed := false
+	for _, o := range ops {
+		if o.kind != ' ' {
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "--- a/%s\n+++ b/%s\n", rel, rel)
+	const ctx = 1
+	run := func(start, end int) {
+		removed := 0
+		added := 0
+		for _, o := range ops[start:end] {
+			if o.kind == '-' {
+				removed++
+			} else if o.kind == '+' {
+				added++
+			}
+		}
+		oldStart := start + 1
+		newStart := start + 1
+		fmt.Fprintf(&b, "@@ -%d,%d +%d,%d @@\n", oldStart, removed+added, newStart, removed+added)
+		for _, o := range ops[start:end] {
+			b.WriteByte(o.kind)
+			b.WriteString(o.text)
+			b.WriteByte('\n')
+		}
+	}
+	for i := 0; i < len(ops); {
+		if ops[i].kind == ' ' {
+			i++
+			continue
+		}
+		start := max(0, i-ctx)
+		end := min(len(ops), i+ctx+1)
+		for end < len(ops) && ops[end].kind != ' ' {
+			end++
+		}
+		if end < len(ops) {
+			end++
+		}
+		run(start, end)
+		i = end
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func splitDiffLines(b []byte) []string {
+	s := string(b)
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	lines := strings.Split(s, "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
 }
 
 func aiSearchContent(args map[string]any) (string, error) {

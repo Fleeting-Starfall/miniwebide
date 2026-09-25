@@ -324,3 +324,64 @@ func TestAIUndoEditRoundtrip(t *testing.T) {
 		t.Fatalf("edit undo did not restore original: %q", got)
 	}
 }
+
+func TestAIDiffEmptyStack(t *testing.T) {
+	resetAIUndo()
+	if _, _, ok := lastAIDiff(); ok {
+		t.Fatal("expected no diff when the undo stack is empty")
+	}
+}
+
+func TestAIDiffAfterWriteFile(t *testing.T) {
+	dir := setupAITestRoot(t)
+	resetAIUndo()
+	writeTestFile(t, "note.md", "line one\nline two\n")
+	if _, err := runAITool("write_file", []byte(`{"path":"note.md","content":"line one\nchanged\n"}`)); err != nil {
+		t.Fatal(err)
+	}
+	rel, diff, ok := lastAIDiff()
+	if !ok {
+		t.Fatal("expected a diff after a successful write")
+	}
+	if rel != "note.md" {
+		t.Fatalf("diff path = %q, want note.md", rel)
+	}
+	if !strings.Contains(diff, "-line two") || !strings.Contains(diff, "+changed") {
+		t.Fatalf("diff does not show the edit:\n%s", diff)
+	}
+	if _, err := undoAIWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := lastAIDiff(); ok {
+		t.Fatal("expected no diff after undo pops the stack")
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "note.md"))
+	if string(got) != "line one\nline two\n" {
+		t.Fatalf("write did not undo to original: %q", got)
+	}
+}
+
+func TestUnifiedLineDiffFormat(t *testing.T) {
+	rel := "demo.txt"
+	diff := unifiedLineDiff(rel, []byte("a\nb\nc\n"), []byte("a\nB\nc\nd\n"))
+	if !strings.HasPrefix(diff, "--- a/"+rel+"\n+++ b/"+rel+"\n") {
+		t.Fatalf("diff missing file headers:\n%s", diff)
+	}
+	if !strings.Contains(diff, "@@") || !strings.Contains(diff, "-b") || !strings.Contains(diff, "+B") || !strings.Contains(diff, "+d") {
+		t.Fatalf("diff missing expected hunk markers/lines:\n%s", diff)
+	}
+}
+
+func TestUnifiedLineDiffNoChange(t *testing.T) {
+	if got := unifiedLineDiff("same.txt", []byte("x\ny\n"), []byte("x\ny\n")); got != "" {
+		t.Fatalf("expected empty diff for identical content, got:\n%s", got)
+	}
+}
+
+func TestUnifiedLineDiffLargeFile(t *testing.T) {
+	big := strings.Repeat("long line that pads out the row\n", 1600)
+	got := unifiedLineDiff("big.txt", []byte(big), []byte(big+"extra\n"))
+	if !strings.Contains(got, "too large to diff") {
+		t.Fatalf("expected size guard message, got:\n%s", got)
+	}
+}

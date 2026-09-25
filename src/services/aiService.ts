@@ -124,3 +124,14 @@ export async function undoLastWrite(): Promise<string> {
   const j = JSON.parse(text);
   return j.path as string;
 }
+
+// Returns the most recent AI write/edit as a unified line diff (old -> new),
+// along with the affected path. Throws when there is nothing to diff yet.
+export async function fetchLastDiff(): Promise<{ path: string; diff: string }> {
+  const res = await fetch("/api/ai/diff");
+  const text = await res.text();
+  if (!res.ok) throw new Error(parseError(text));
+  const j = JSON.parse(text);
+  if (!j.ok) throw new Error(t("ai.diffEmpty"));
+  return { path: j.path as string, diff: j.diff as string };
+}

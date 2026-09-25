@@ -19,8 +19,16 @@
         <p class="note">{{ t("ai.note") }}</p>
         <div class="ops">
           <button class="undo" type="button" :disabled="busy" @click="undoWrite()">{{ t("ai.undo") }}</button>
+          <button class="diff" type="button" :disabled="busy" @click="showDiff()">{{ t("ai.diff") }}</button>
           <button class="clear" type="button" :disabled="busy || !messages.length" @click="clearChat()">{{ t("ai.clear") }}</button>
         </div>
+      </div>
+      <div v-if="diffOpen" class="diffbox">
+        <div class="diffhead">
+          <span class="dpath">{{ diffPath }}</span>
+          <button class="x" type="button" title="✕" @click="diffOpen = false">✕</button>
+        </div>
+        <pre class="diffbody app-scroll">{{ diffText }}</pre>
       </div>
     </div>
 
@@ -61,7 +69,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
 import { ai, saveAISettings } from "@/stores/ai";
-import { streamChat, undoLastWrite, type AIToolEvent, type AIProgressEvent, type ChatMessage } from "@/services/aiService";
+import { streamChat, undoLastWrite, fetchLastDiff, type AIToolEvent, type AIProgressEvent, type ChatMessage } from "@/services/aiService";
 import { t } from "@/i18n";
 
 type UIMessage = ChatMessage & {
@@ -75,6 +83,9 @@ const messages = ref<UIMessage[]>([]);
 const draft = ref("");
 const busy = ref(false);
 const scroll = ref<HTMLElement | null>(null);
+const diffOpen = ref(false);
+const diffText = ref("");
+const diffPath = ref("");
 
 function clearChat() {
   if (busy.value) return;
@@ -87,10 +98,29 @@ async function undoWrite() {
   if (busy.value) return;
   try {
     const path = await undoLastWrite();
+    diffOpen.value = false;
     messages.value.push({ role: "assistant", content: t("ai.undoOk", { path }) });
   } catch (e) {
     const err = e instanceof Error ? e.message : String(e);
-    messages.value.push({ role: "assistant", content: t("ai.undoFail", { err }) });
+    const note = /nothing to undo|no AI/i.test(err) ? t("ai.undoEmpty") : t("ai.undoFail", { err });
+    messages.value.push({ role: "assistant", content: note });
+  }
+  await nextTick();
+  scrollDown();
+}
+
+// Fetches the most recent AI write/edit as a unified diff and shows it in an
+// inline panel, so the user can review what changed before deciding to undo.
+async function showDiff() {
+  if (busy.value) return;
+  try {
+    const { path, diff } = await fetchLastDiff();
+    diffPath.value = path;
+    diffText.value = diff || t("ai.diffEmpty");
+    diffOpen.value = true;
+  } catch (e) {
+    const err = e instanceof Error ? e.message : String(e);
+    messages.value.push({ role: "assistant", content: t("ai.diffFail", { err }) });
   }
   await nextTick();
   scrollDown();
@@ -216,6 +246,7 @@ watch(
   gap: 6px;
 }
 .undo,
+.diff,
 .clear {
   flex: none;
   padding: 2px 8px;
@@ -227,13 +258,65 @@ watch(
   cursor: pointer;
 }
 .undo:hover:not(:disabled),
+.diff:hover:not(:disabled),
 .clear:hover:not(:disabled) {
   color: var(--text);
 }
 .undo:disabled,
+.diff:disabled,
 .clear:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.diffbox {
+  flex: none;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  margin: 0 12px 8px;
+  overflow: hidden;
+  background: var(--bg-input);
+}
+.diffhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+}
+.dpath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+}
+.diffhead .x {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 2px;
+}
+.diffhead .x:hover {
+  color: var(--text);
+}
+.diffbody {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+  color: var(--text);
 }
 .msgs {
   flex: 1;

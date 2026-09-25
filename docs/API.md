@@ -277,3 +277,16 @@ SSE 事件格式（前端 `aiService.ts` 已解析）：
 
 - 无撤销记录或无法还原时返回 `400` 与错误信息。
 - 前端 `AiPanel.vue` 的「撤销上一步写入」按钮即调用本接口。
+
+### `GET /api/ai/diff`
+返回最近一次 AI 写入（`write_file` / `edit_file`）的行级 unified diff
+（旧内容 → 新内容），供前端在撤销前回看具体改动。
+
+```json
+// 200
+{ "ok": true, "path": "src/a.ts", "diff": "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,3 +1,3 @@\n ..." }
+```
+
+- 撤销栈为空或最近一次写入尚未完成记录时返回 `{ "ok": false, "reason": "empty" }`。
+- 单侧超过 1500 行时返回「文件过大」摘要，撤销能力不受影响。
+- 前端 `AiPanel.vue` 的「查看最近改动」按钮即调用本接口。
