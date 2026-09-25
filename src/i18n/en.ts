@@ -154,6 +154,7 @@ export const en = {
     more: "More Actions",
     rename: "Rename",
     delete: "Delete",
+    moveIntoItself: "Cannot move a folder into itself or one of its subfolders",
     newFilePlaceholder: "File name",
     newFolderPlaceholder: "Folder name",
   },

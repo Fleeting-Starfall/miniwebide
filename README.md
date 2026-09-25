@@ -6,7 +6,7 @@ A workspace-style IDE that runs in the browser. Open a local directory and edit,
 
 ## Features
 
-- **File management**: file tree (create / rename / delete / context menu), multi-tab editor, side-by-side multi-group split, live Markdown / HTML preview
+- **File management**: file tree (create / rename / delete / drag-and-drop move / context menu), multi-tab editor, side-by-side multi-group split, live Markdown / HTML preview
 - **Editing experience**: Monaco editor (same core as VS Code), multi-language syntax highlighting and code completion, auto-save, theme switching, breadcrumb and outline
 - **Search**: file-name search, full-text search, batch replace (regex and dry-run supported)
 - **Git**: status badges, stage / unstage, commit, branch list with create and switch, file diff

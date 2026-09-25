@@ -1,5 +1,10 @@
 <template>
-  <ul class="tree" role="tree">
+  <ul
+    class="tree"
+    role="tree"
+    @dragover.prevent
+    @drop.prevent="dropRoot"
+  >
     <li v-if="tree.creating && tree.creating.parent === props.path" class="row creating">
       <span class="twist file" />
       <FileIcon v-if="tree.creating.kind === 'file'" :path="tree.creating.parent + '/newfile'" />
@@ -17,10 +22,20 @@
     <li v-for="entry in entries" :key="entry.path">
       <div
         class="row"
-        :class="{ active: activePath === entry.path }"
+        :class="{
+          active: activePath === entry.path,
+          'drag-over': tree.dragOver === entry.path,
+          'drag-source': tree.dragging === entry.path,
+        }"
+        :draggable="!isRenaming(entry) && !tree.creating"
         @click="onClick(entry)"
         @dblclick="onClick(entry)"
         @contextmenu.prevent="onMenu(entry, $event)"
+        @dragstart="onDragStart(entry, $event)"
+        @dragend="endDrag"
+        @dragover="onDragOver(entry)"
+        @dragleave="onDragLeave(entry)"
+        @drop.stop="onDrop(entry)"
       >
         <span class="twist" :class="{ open: expanded.has(entry.path), file: entry.kind === 'file' }">
           <Icon v-if="entry.kind === 'directory'" name="chevron" :size="12" />
@@ -82,15 +97,19 @@ import { git } from "@/services/gitService";
 import { t } from "@/i18n";
 import {
   beginCreate,
+  beginDrag,
   beginRename,
   cancelCreate,
   cancelRename,
   closeMenu,
   commitCreate,
   commitRename,
+  endDrag,
   expanded,
+  moveEntry,
   openMenu,
   removeEntry,
+  setDragOver,
   setExpanded,
   tree,
 } from "@/stores/treeInteractions";
@@ -132,6 +151,43 @@ onBeforeUnmount(() => {
 
 function parentOf(p: string): string {
   return p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+}
+
+// Drag-and-drop move: start a drag, highlight directory drop targets while
+// hovering, and move the entry into the target directory on drop. Dropping on a
+// file is ignored; dropping on the tree background moves to the workspace root.
+function onDragStart(entry: DirEntry, e: DragEvent) {
+  if (!e.dataTransfer) return;
+  beginDrag(entry.path);
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", entry.path);
+}
+
+function onDragOver(entry: DirEntry) {
+  if (!tree.dragging || tree.dragging === entry.path) return;
+  if (entry.kind !== "directory") {
+    setDragOver(null);
+    return;
+  }
+  setDragOver(entry.path);
+  // Auto-expand the folder being hovered so deeper drops stay reachable.
+  if (!expanded.has(entry.path)) setExpanded(entry.path, true);
+}
+
+function onDragLeave(entry: DirEntry) {
+  if (tree.dragOver === entry.path) setDragOver(null);
+}
+
+function onDrop(entry: DirEntry) {
+  if (!tree.dragging || entry.kind !== "directory") return;
+  moveEntry(entry.path, entry.path);
+}
+
+async function dropRoot() {
+  if (!tree.dragging) return;
+  // The tree background belongs to this component's directory: the workspace
+  // root at depth 0, or props.path for nested levels.
+  await moveEntry(tree.dragging, props.path);
 }
 
 async function onClick(entry: DirEntry) {
@@ -204,6 +260,17 @@ function onRenameBlur() {
 }
 .row.active {
   background: var(--bg-active);
+}
+.row.drag-over {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--accent-dim);
+}
+.row.drag-source {
+  opacity: 0.4;
+}
+.row[aria-disabled="true"] {
+  cursor: default;
 }
 .twist {
   width: 12px;

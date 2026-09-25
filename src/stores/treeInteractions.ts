@@ -21,6 +21,10 @@ export const tree = reactive({
   creating: null as { parent: string; kind: "file" | "directory" } | null,
   renaming: null as { path: string; value: string } | null,
   selectedDir: "" as string,
+  // HTML5 drag-and-drop state, shared across recursive FileTree instances so a
+  // drag started in one level can highlight/drop onto a directory in another.
+  dragging: null as string | null,
+  dragOver: null as string | null,
 });
 
 // Shared "expanded directories" set: originally per-level local state in FileTree;
@@ -119,6 +123,69 @@ export async function commitRename(): Promise<void> {
     } else {
       await closeTab(r.path);
     }
+  } catch (e) {
+    files.error = e instanceof Error ? e.message : String(e);
+  }
+}
+
+function baseName(p: string): string {
+  return p.includes("/") ? p.slice(p.lastIndexOf("/") + 1) : p;
+}
+
+export function beginDrag(path: string): void {
+  tree.dragging = path;
+}
+
+export function endDrag(): void {
+  tree.dragging = null;
+  tree.dragOver = null;
+}
+
+export function setDragOver(path: string | null): void {
+  tree.dragOver = path;
+}
+
+// Moves an entry into a target directory through the rename endpoint (a move is
+// a rename whose target path is <dir>/<name>). Guarded against dropping a
+// directory into itself or one of its descendants, which would corrupt the tree.
+export async function moveEntry(_source: string, targetDir: string | null): Promise<void> {
+  if (!tree.dragging) return;
+  const src = tree.dragging;
+  endDrag();
+  if (!src) return;
+  if (targetDir === null) return;
+  const srcParent = parentOf(src);
+  const name = baseName(src);
+  const to = targetDir ? `${targetDir}/${name}` : name;
+  if (to === src) return;
+  // source is an ancestor of the drop target (or the target itself) => cycle.
+  if (targetDir === src || targetDir.startsWith(src + "/")) {
+    files.error = t("tree.moveIntoItself");
+    return;
+  }
+  try {
+    await renamePath(src, to);
+    // Refresh both the source parent and the destination so the tree reflects
+    // the move; reveal the destination so the entry is visible after the drop.
+    // The workspace root uses "" as its listing key, so srcParent is always
+    // queued (even when empty) to drop stale entries from the root view.
+    const targets = new Set<string>();
+    targets.add(srcParent);
+    targets.add(targetDir ?? "");
+    for (const d of targets) {
+      try {
+        await refreshDir(d);
+      } catch {
+        /* Directory may be collapsed; the next expand reloads it */
+      }
+    }
+    if (tabs.value.some((t) => t.path === src)) {
+      await closeTab(src);
+      await openPath(to);
+    } else {
+      await closeTab(src);
+    }
+    setExpanded(targetDir, true);
   } catch (e) {
     files.error = e instanceof Error ? e.message : String(e);
   }

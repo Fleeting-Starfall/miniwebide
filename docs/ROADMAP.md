@@ -21,14 +21,14 @@ Lumen 两条路都支持，按环境自动选择：
 ## 已完成
 
 - 工作台壳：活动栏 / 侧栏 / 编辑器多标签与分栏 / 底部面板 / 状态栏 / 命令面板 / 快速打开 / 明暗主题
-- 文件：打开本机目录、文件树（新建/重命名/删除）、Monaco 编辑、保存（手动 + 自动）
+- 文件：打开本机目录、文件树（新建/重命名/删除/拖拽移动）、Monaco 编辑、保存（手动 + 自动）
 - 搜索：文件名搜索、全文搜索、批量替换（正则 / 大小写 / dry-run）
 - Git：status / stage / commit / log / branch（列表与新建）/ diff
 - 集成终端：持久化 shell + SSE 输出
 - LSP：gopls / pyright / typescript-language-server 等桥接，诊断聚合到问题面板
 - 调试：dlv + DAP 桥接，断点 / 单步 / 调用栈 / 变量 / 监视 / REPL
 - Markdown / HTML 实时预览
-- AI 侧栏：OpenAI 兼容接口的流式对话 + 服务端工具循环（read / write / edit / search / list 五个文件操作工具），工具轨迹在面板可见，端点不支持 `tools` 时自动降级为纯聊天（Key 存本机浏览器）
+- AI 侧栏：OpenAI 兼容接口的流式对话 + 服务端工具循环（read / write / edit / search / list 五个文件操作工具），工具轨迹在面板可见，端点不支持 `tools` 时自动降级为纯聊天（Key 存本机浏览器）；AI 写操作保留撤销栈（最多 10 条），可在撤销前查看最近一次改动的 diff 预览
 
 ## 未来方向
 

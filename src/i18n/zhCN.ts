@@ -153,6 +153,7 @@ export const zhCN: MessageSchema = {
     more: "更多操作",
     rename: "重命名",
     delete: "删除",
+    moveIntoItself: "不能把文件夹移动到自身或其子文件夹中",
     newFilePlaceholder: "文件名",
     newFolderPlaceholder: "文件夹名",
   },
