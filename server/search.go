@@ -15,31 +15,31 @@ import (
 
 // Skip these directories so node_modules / build output cannot stall the search (mirrors the frontend searchService).
 var searchIgnoreDirs = map[string]bool{
-	"node_modules": true,
-	".git":         true,
-	"dist":         true,
-	"build":        true,
-	".next":        true,
-	".nuxt":        true,
-	".output":      true,
-	".vuepress":    true,
-	".svelte-kit":  true,
-	".idea":        true,
-	".vscode":      true,
-	"coverage":     true,
-	".cache":       true,
-	"target":       true,
-	"vendor":       true,
-	"out":          true,
-	".turbo":       true,
-	".parcel-cache": true,
+	"node_modules":     true,
+	".git":             true,
+	"dist":             true,
+	"build":            true,
+	".next":            true,
+	".nuxt":            true,
+	".output":          true,
+	".vuepress":        true,
+	".svelte-kit":      true,
+	".idea":            true,
+	".vscode":          true,
+	"coverage":         true,
+	".cache":           true,
+	"target":           true,
+	"vendor":           true,
+	"out":              true,
+	".turbo":           true,
+	".parcel-cache":    true,
 	"bower_components": true,
 }
 
 const (
-	searchMaxFiles      = 8000
-	searchMaxPerFile    = 200
-	searchMaxTotal      = 5000
+	searchMaxFiles   = 8000
+	searchMaxPerFile = 200
+	searchMaxTotal   = 5000
 )
 
 type searchMatch struct {
@@ -205,11 +205,11 @@ func handleContentSearch(w http.ResponseWriter, r *http.Request) {
 // body: {term, regex, case, replacement, dryRun}
 func handleContentReplace(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Term       string `json:"term"`
-		Regex      bool   `json:"regex"`
-		Case       bool   `json:"case"`
+		Term        string `json:"term"`
+		Regex       bool   `json:"regex"`
+		Case        bool   `json:"case"`
 		Replacement string `json:"replacement"`
-		DryRun     bool   `json:"dryRun"`
+		DryRun      bool   `json:"dryRun"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)

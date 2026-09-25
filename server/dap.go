@@ -28,15 +28,15 @@ import (
 // ---------- DAP messages ----------
 
 type dapMessage struct {
-	Seq       int             `json:"seq"`
-	Type      string          `json:"type"` // "request" | "response" | "event"
-	Command   string          `json:"command,omitempty"`
-	Event     string          `json:"event,omitempty"`
-	Arguments json.RawMessage `json:"arguments,omitempty"`
-	Body      json.RawMessage `json:"body,omitempty"`
-	Success   *bool           `json:"success,omitempty"`
-	Message   string          `json:"message,omitempty"`
-	RequestSeq int            `json:"request_seq,omitempty"`
+	Seq        int             `json:"seq"`
+	Type       string          `json:"type"` // "request" | "response" | "event"
+	Command    string          `json:"command,omitempty"`
+	Event      string          `json:"event,omitempty"`
+	Arguments  json.RawMessage `json:"arguments,omitempty"`
+	Body       json.RawMessage `json:"body,omitempty"`
+	Success    *bool           `json:"success,omitempty"`
+	Message    string          `json:"message,omitempty"`
+	RequestSeq int             `json:"request_seq,omitempty"`
 }
 
 // ---------- SSE event broadcast ----------
@@ -81,17 +81,17 @@ type bpEntry struct {
 }
 
 type dapSession struct {
-	mu         sync.Mutex
-	cmd        *exec.Cmd
-	stdin      io.WriteCloser
-	seq        int
-	pending    map[int]chan dapMessage
-	events     *sseHub
-	status     string // "starting" | "initialized" | "running" | "stopped" | "exited" | "error"
-	errMsg     string
-	cwd        string
+	mu          sync.Mutex
+	cmd         *exec.Cmd
+	stdin       io.WriteCloser
+	seq         int
+	pending     map[int]chan dapMessage
+	events      *sseHub
+	status      string // "starting" | "initialized" | "running" | "stopped" | "exited" | "error"
+	errMsg      string
+	cwd         string
 	breakpoints []bpEntry
-	closed     bool
+	closed      bool
 }
 
 var (
@@ -115,9 +115,9 @@ func (s *dapSession) setStatus(status, errMsg string) {
 	}
 	s.mu.Unlock()
 	s.events.pub(dapMessage{
-		Type:   "event",
-		Event:  "lumen/status",
-		Body:   mustJSON(map[string]any{"status": status, "error": errMsg}),
+		Type:  "event",
+		Event: "lumen/status",
+		Body:  mustJSON(map[string]any{"status": status, "error": errMsg}),
 	})
 }
 
@@ -199,9 +199,9 @@ func (s *dapSession) readLoop(r io.Reader) {
 			if ok {
 				ch <- *msg
 			}
-			case "event":
-				log.Printf("[dap] << event %s body=%s", msg.Event, string(msg.Body))
-				switch msg.Event {
+		case "event":
+			log.Printf("[dap] << event %s body=%s", msg.Event, string(msg.Body))
+			switch msg.Event {
 			case "initialized":
 				s.setStatus("initialized", "")
 				// After "initialized", the backend sends breakpoints and configurationDone in one shot,
@@ -247,10 +247,10 @@ func startDAP(program, cwd string, args []string, env map[string]string, mode st
 		dapSess.kill()
 	}
 	s := &dapSession{
-		pending:    make(map[int]chan dapMessage),
-		events:     newSSEHub(),
-		status:     "starting",
-		cwd:        cwd,
+		pending:     make(map[int]chan dapMessage),
+		events:      newSSEHub(),
+		status:      "starting",
+		cwd:         cwd,
 		breakpoints: breakpoints,
 	}
 	dapSess = s

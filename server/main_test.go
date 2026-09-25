@@ -406,9 +406,9 @@ func TestGitLogNoRepo(t *testing.T) {
 
 func TestParseBranch(t *testing.T) {
 	cases := map[string]string{
-		"## main":          "main",
+		"## main":               "main",
 		"## main...origin/main": "main",
-		"## feature/x":     "feature/x",
+		"## feature/x":          "feature/x",
 	}
 	for in, want := range cases {
 		if got := parseBranch(in); got != want {

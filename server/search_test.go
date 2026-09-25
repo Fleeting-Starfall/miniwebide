@@ -94,12 +94,12 @@ func TestFindLineMatchesRegex(t *testing.T) {
 func TestContentSearchBasic(t *testing.T) {
 	dir := withRoot(t)
 	files := map[string]string{
-		"a.txt":                  "hello world\nsecond line",
-		"b.go":                   "package main // hello",
-		"node_modules/x.txt":     "hello ignored",
-		".git/config":            "hello ignored",
-		"dist/bundle.js":         "hello ignored",
-		"nohit.txt":              "nothing here",
+		"a.txt":              "hello world\nsecond line",
+		"b.go":               "package main // hello",
+		"node_modules/x.txt": "hello ignored",
+		".git/config":        "hello ignored",
+		"dist/bundle.js":     "hello ignored",
+		"nohit.txt":          "nothing here",
 	}
 	for rel, content := range files {
 		p := filepath.Join(dir, rel)
