@@ -491,9 +491,21 @@ func handleFileWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	// Keep the permissions of the file being replaced: the temp file is created
+	// with 0644 by default, so renaming it over a 0755 script would silently
+	// drop its execute bit (and 0600 secrets would become world readable).
+	mode := os.FileMode(0o644)
+	if info, statErr := os.Stat(abs); statErr == nil {
+		mode = info.Mode().Perm()
+	}
 	// Write a temp file first, then atomically rename, so a failed write cannot truncate/corrupt the original.
 	tmp := abs + ".lumen.tmp"
-	if err := os.WriteFile(tmp, body, 0o644); err != nil {
+	if err := os.WriteFile(tmp, body, mode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.Chmod(tmp, mode); err != nil {
+		_ = os.Remove(tmp)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
